@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.3.0...sdk/v0.4.0) (2026-12-19)
+
+
+### Features
+
+* **sdk:** site-wide plugins and tenant object kinds (revision 4) ([#15](https://github.com/zyx-tw/carrel-plugins/issues/15)) ([6772c22](https://github.com/zyx-tw/carrel-plugins/commit/6772c227824319a90a6bb81755ff8f80bdbc5687))
+
 ## [0.3.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.2.0...sdk/v0.3.0) (2026-12-19)
 
 
