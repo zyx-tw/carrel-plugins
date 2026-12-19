@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.1.0...sdk/v0.2.0) (2026-12-19)
+
+
+### Features
+
+* **sdk:** pluginstate keeps a plugin's runs by idempotency key ([#8](https://github.com/zyx-tw/carrel-plugins/issues/8)) ([40d26a7](https://github.com/zyx-tw/carrel-plugins/commit/40d26a7e146068023f968b3277960644c3f5c1f0))
+
 ## 0.1.0 (2026-12-19)
 
 
