@@ -129,3 +129,61 @@ func TestCheckNamesEachBrokenScheduleRule(t *testing.T) {
 		})
 	}
 }
+
+// siteWide is good as a site_wide plugin whose tags belong to the tenant:
+// the create names no machine.
+func siteWide() *pluginpb.DescribeResponse {
+	d := good()
+	d.SiteWide = true
+	d.Objects[0].Tenant = true
+	d.Operations[0].ParamsSchema = `{"type":"object","properties":{"machine":{"type":"string"},"tag":{"type":"string"}},"required":["tag"]}`
+	d.Operations = append(d.Operations, &pluginpb.OperationType{
+		Name: "status", Member: true, ReadOnly: true,
+		ParamsSchema: `{"type":"object","properties":{}}`,
+	})
+	return d
+}
+
+func TestASiteWidePluginBreaksNoRule(t *testing.T) {
+	if errs := Check(siteWide()); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	d := siteWide()
+	d.Contract = 1
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check of contract 1: %v", errs)
+	}
+}
+
+func TestCheckNamesEachBrokenTenantRule(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*pluginpb.DescribeResponse)
+		want   string
+	}{
+		{"not site_wide", func(d *pluginpb.DescribeResponse) { d.SiteWide = false }, "needs a site_wide plugin"},
+		{"member without machine, not site_wide", func(d *pluginpb.DescribeResponse) {
+			d.SiteWide, d.Objects[0].Tenant = false, false
+		}, "unless the plugin is site_wide"},
+		{"holds", func(d *pluginpb.DescribeResponse) { d.Objects[0].Holds = []string{"migrate"} }, "declares no holds"},
+		{"disk", func(d *pluginpb.DescribeResponse) { d.Objects[0].Disk = true }, "neither disk nor gone"},
+		{"per machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Charges[0].Per = "cpu" }, "per no machine fact"},
+		{"schedule", func(d *pluginpb.DescribeResponse) {
+			d.Objects[0].Schedule = &pluginpb.Schedule{Operation: "add", IntervalHours: 24}
+		}, "has no schedule"},
+		{"stopped", func(d *pluginpb.DescribeResponse) { d.Operations[0].Stopped = true }, "cannot stop the machine or rewind"},
+		{"machine kind without machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Tenant = false }, `an operation on an object must require a top-level "machine"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := siteWide()
+			c.change(d)
+			errs := Check(d)
+			for _, e := range errs {
+				if strings.Contains(e.Error(), c.want) {
+					return
+				}
+			}
+			t.Fatalf("Check: %v, want an error with %q", errs, c.want)
+		})
+	}
+}

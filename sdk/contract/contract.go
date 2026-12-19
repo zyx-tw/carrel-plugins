@@ -26,14 +26,15 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 3
+const Revision = 4
 
 // Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
 // and monthly quota periods; revision 3 adds schedules and per-site
-// dimensions. Revision 1 stays accepted while plugins in use declare it.
-// The fields of revision 3 need no contract of their own: an agent that
-// does not know them drops them.
-var Revisions = []uint32{1, 2, 3}
+// dimensions; revision 4 adds site-wide plugins and tenant object kinds.
+// Revision 1 stays accepted while plugins in use declare it. The fields of
+// revisions 3 and 4 need no contract of their own: an agent that does not
+// know them drops them.
+var Revisions = []uint32{1, 2, 3, 4}
 
 // MaxScheduleHours bounds a schedule's interval_hours.
 const MaxScheduleHours = 720
@@ -196,6 +197,11 @@ func checkKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
 			return fmt.Sprintf("it holds %q, not one of %s", h, strings.Join(Holds, ", "))
 		}
 	}
+	if k.GetTenant() {
+		if msg := checkTenantKind(d, k); msg != "" {
+			return msg
+		}
+	}
 	dims := map[string]*pluginpb.QuotaDimension{}
 	for _, q := range d.GetQuota() {
 		dims[q.GetName()] = q
@@ -214,6 +220,33 @@ func checkKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
 		}
 	}
 	return ""
+}
+
+// checkTenantKind says what is wrong with a kind whose objects belong to the
+// tenant, or "". Such an object has no machine to hold, to charge by or to
+// keep on a node's disk, and its state must be the same on every node.
+func checkTenantKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
+	switch {
+	case !d.GetSiteWide():
+		return "a tenant kind needs a site_wide plugin"
+	case len(k.GetHolds()) > 0:
+		return "a tenant kind holds no machine, so it declares no holds"
+	case k.GetDisk() || k.GetGone():
+		return "a tenant kind is neither disk nor gone"
+	case k.GetSchedule() != nil:
+		return "a tenant kind has no schedule"
+	}
+	for _, c := range k.GetCharges() {
+		if c.GetPer() != "" {
+			return fmt.Sprintf("a tenant kind charges %s per no machine fact", c.GetDimension())
+		}
+	}
+	return ""
+}
+
+// tenantKind says whether name is a tenant kind of d.
+func tenantKind(d *pluginpb.DescribeResponse, name string) bool {
+	return slices.ContainsFunc(d.GetObjects(), func(k *pluginpb.ObjectKind) bool { return k.GetName() == name && k.GetTenant() })
 }
 
 // checkSchedule says what is wrong with the schedule of kind k, or "".
@@ -292,8 +325,8 @@ func checkOperation(d *pluginpb.DescribeResponse, op *pluginpb.OperationType) []
 	if err := compile(op.GetParamsSchema()); err != nil {
 		out = append(out, "params_schema does not compile: "+err.Error())
 	}
-	if op.GetMember() && !s.requires("machine") {
-		out = append(out, `a member operation must require a top-level "machine"`)
+	if op.GetMember() && !d.GetSiteWide() && !s.requires("machine") {
+		out = append(out, `a member operation must require a top-level "machine", unless the plugin is site_wide`)
 	}
 	if op.GetRewinds() && !op.GetStopped() {
 		out = append(out, "an operation that rewinds the disk must also declare stopped")
@@ -331,7 +364,11 @@ func checkObject(d *pluginpb.DescribeResponse, op *pluginpb.OperationType, s sch
 	} else if op.GetObjectParam() == "machine" || !s.requiredString(op.GetObjectParam()) {
 		out = append(out, fmt.Sprintf("object_param %q must be a required string parameter other than machine", op.GetObjectParam()))
 	}
-	if !s.requires("machine") {
+	if tenantKind(d, op.GetObjectKind()) {
+		if op.GetStopped() || op.GetRewinds() {
+			out = append(out, "an operation on a tenant kind cannot stop the machine or rewind its disk")
+		}
+	} else if !s.requires("machine") {
 		out = append(out, `an operation on an object must require a top-level "machine"`)
 	}
 	return out

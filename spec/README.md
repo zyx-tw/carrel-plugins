@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 3 (revisions 1 and 2 are still accepted) |
+| Revision | 4 (revisions 1 to 3 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -31,6 +31,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 1 | `Describe`, `Probe`, `StartOperation`, `GetOperation`, `Cancel` | v0.15.0 |
 | 2 | `ReportUsage`, monthly quota periods, dimension titles | v0.65.0 |
 | 3 | Schedules on object kinds, per-site quota dimensions | v0.86.0 |
+| 4 | Site-wide plugins, tenant object kinds | v0.86.0 |
 
 ## Lifecycle
 
@@ -74,7 +75,7 @@ web pages, its API, its MCP server and its command line, with the same name on e
 | --- | --- |
 | `name` | 1 to 32 of `a-z`, `0-9` and `-`, starting with a letter. Unique in the plugin |
 | `params_schema` | A JSON Schema with `"type": "object"`, at most 8 KiB. It must not declare `tenant`, `idempotency_key`, `dry_run`, `detail` or `wait_seconds`, and must not use `$ref` outside itself |
-| `member` | Members may call it on their own machines. The schema must require a top-level `machine`. Without it, only admins may |
+| `member` | Members may call it on their own machines. The schema must require a top-level `machine`, unless the plugin is `site_wide`. Without it, only admins may |
 | `read_only` | It changes nothing |
 | `dry_run` | The plugin answers a dry run. Without it, Carrel answers a dry run by itself |
 | `destructive`, `idempotent` | Hints for agents, as in MCP tool annotations |
@@ -106,6 +107,7 @@ it against the tenant's quota.
 | What an object blocks | `holds`: `freeze`, `migrate`, `backfill`, `delete` or `resize` of its machine |
 | Whether it takes node storage | `disk` |
 | An operation Carrel runs by itself | `schedule`: the `operation` and its `interval_hours` |
+| Whether an object belongs to the tenant, not a machine | `tenant` |
 
 An operation names its `object_kind`, its `object_effect` (`create`, `delete`, `use` or `list`) and
 in `object_param` the required string parameter that names the object.
@@ -132,6 +134,23 @@ node does not report the plugin. A plugin declares at most one kind with a sched
 With revision 2, `ReportUsage` replaces the first charge with what the object really used. Carrel
 asks every 5 minutes until the answer says `final`. `fields` holds at most 8 short facts for the
 owner. They must never hold a secret.
+
+A kind with `tenant` holds objects that belong to the caller's tenant, not to a machine, such as a
+member's storage in an outside system. Its operations need not take `machine`. With one, the object
+counts on the machine's site; without one, on a site Carrel picks. Only a `site_wide` plugin may
+declare such a kind, and the kind declares no `holds`, no `disk`, no `gone`, no `schedule` and no
+charge `per` a machine fact. Its operations may not be `stopped` or `rewinds`.
+
+## Site-wide state
+
+By default each node runs its own copy of a plugin, with its own `$STATE_DIRECTORY`, and Carrel calls
+the node of the machine an operation names. A plugin whose objects live outside the node, such as a
+job on a cluster, declares `site_wide` instead. Carrel then sends every call of the plugin on a site,
+operations and `ReportUsage`, to one node of the site, the plugin's home node. The plugin keeps one
+state for the whole site there, and a machine that moves to another node keeps its objects.
+
+While the home node does not report the plugin, a call waits and then fails with
+`retry_infrastructure`. Carrel never sends it to another node, which would split the state.
 
 ## Keys and state
 

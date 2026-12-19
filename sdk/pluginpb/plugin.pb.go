@@ -75,7 +75,9 @@ type OperationType struct {
 	// Who may call it. By default only an admin may. member lets a member
 	// call it on one of their own machines: the schema must then require a
 	// top-level "machine", which the control plane checks against the
-	// caller's tenant and hands to the plugin as the machine's VMID.
+	// caller's tenant and hands to the plugin as the machine's VMID. A
+	// site_wide plugin's member operation may leave "machine" out or
+	// optional: it then acts in the caller's tenant.
 	Member bool `protobuf:"varint,4,opt,name=member,proto3" json:"member,omitempty"`
 	// read_only: the operation changes nothing, so it is listed on the
 	// read-only endpoint too.
@@ -96,7 +98,7 @@ type OperationType struct {
 	// use or list, and object_param names the required string parameter that
 	// names the object (none for list, which is read_only and lists the
 	// machine's objects of the kind). The schema must also require a top-level "machine":
-	// an object belongs to one machine. carrel charges the tenant's quota and
+	// an object belongs to one machine, unless its kind is a tenant kind. carrel charges the tenant's quota and
 	// reserves the record before the start, and sends its id as
 	// StartRequest.reservation.
 	ObjectKind   string `protobuf:"bytes,10,opt,name=object_kind,json=objectKind,proto3" json:"object_kind,omitempty"`
@@ -476,7 +478,14 @@ type ObjectKind struct {
 	Gone bool `protobuf:"varint,5,opt,name=gone,proto3" json:"gone,omitempty"`
 	// schedule (revision 3): carrel starts an operation on the objects of
 	// this kind by itself, at a fixed interval. Unset: carrel never starts one.
-	Schedule      *Schedule `protobuf:"bytes,6,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	Schedule *Schedule `protobuf:"bytes,6,opt,name=schedule,proto3" json:"schedule,omitempty"`
+	// tenant (revision 4): an object of this kind belongs to the caller's
+	// tenant, not to a machine. An operation on it need not require
+	// "machine"; carrel then picks the site it counts on. Only a site_wide
+	// plugin may declare such a kind, and the kind may not declare holds,
+	// disk, gone, a schedule or a charge per a machine fact. Its operations
+	// may not be stopped or rewind.
+	Tenant        bool `protobuf:"varint,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +562,13 @@ func (x *ObjectKind) GetSchedule() *Schedule {
 	return nil
 }
 
+func (x *ObjectKind) GetTenant() bool {
+	if x != nil {
+		return x.Tenant
+	}
+	return false
+}
+
 // A Schedule makes carrel start an operation on every ready object of its
 // kind, once per interval_hours on each machine. A run is an ordinary
 // operation: it waits its turn for the machine like a member's call, takes
@@ -623,10 +639,18 @@ type DescribeResponse struct {
 	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	Version string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
 	// The contract revision the plugin was built against.
-	Contract      uint32            `protobuf:"varint,3,opt,name=contract,proto3" json:"contract,omitempty"`
-	Operations    []*OperationType  `protobuf:"bytes,4,rep,name=operations,proto3" json:"operations,omitempty"`
-	Quota         []*QuotaDimension `protobuf:"bytes,5,rep,name=quota,proto3" json:"quota,omitempty"`
-	Objects       []*ObjectKind     `protobuf:"bytes,6,rep,name=objects,proto3" json:"objects,omitempty"`
+	Contract   uint32            `protobuf:"varint,3,opt,name=contract,proto3" json:"contract,omitempty"`
+	Operations []*OperationType  `protobuf:"bytes,4,rep,name=operations,proto3" json:"operations,omitempty"`
+	Quota      []*QuotaDimension `protobuf:"bytes,5,rep,name=quota,proto3" json:"quota,omitempty"`
+	Objects    []*ObjectKind     `protobuf:"bytes,6,rep,name=objects,proto3" json:"objects,omitempty"`
+	// site_wide (revision 4): the plugin keeps one state for the whole site.
+	// carrel sends every call of the plugin on a site, operations and
+	// ReportUsage alike, to one node of the site, the plugin's home node,
+	// whatever node a machine is on. While the home node does not report the
+	// plugin, a call waits and then fails; carrel never sends it to another
+	// node. A member operation of a site_wide plugin need not require
+	// "machine".
+	SiteWide      bool `protobuf:"varint,7,opt,name=site_wide,json=siteWide,proto3" json:"site_wide,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -701,6 +725,13 @@ func (x *DescribeResponse) GetObjects() []*ObjectKind {
 		return x.Objects
 	}
 	return nil
+}
+
+func (x *DescribeResponse) GetSiteWide() bool {
+	if x != nil {
+		return x.SiteWide
+	}
+	return false
 }
 
 type ProbeRequest struct {
@@ -1401,7 +1432,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\x06Charge\x12\x1c\n" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
-	"\x03per\x18\x03 \x01(\tR\x03per\"\xca\x01\n" +
+	"\x03per\x18\x03 \x01(\tR\x03per\"\xe2\x01\n" +
 	"\n" +
 	"ObjectKind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x122\n" +
@@ -1409,10 +1440,11 @@ const file_plugin_proto_rawDesc = "" +
 	"\x05holds\x18\x03 \x03(\tR\x05holds\x12\x12\n" +
 	"\x04disk\x18\x04 \x01(\bR\x04disk\x12\x12\n" +
 	"\x04gone\x18\x05 \x01(\bR\x04gone\x126\n" +
-	"\bschedule\x18\x06 \x01(\v2\x1a.carrel.plugin.v1.ScheduleR\bschedule\"O\n" +
+	"\bschedule\x18\x06 \x01(\v2\x1a.carrel.plugin.v1.ScheduleR\bschedule\x12\x16\n" +
+	"\x06tenant\x18\a \x01(\bR\x06tenant\"O\n" +
 	"\bSchedule\x12\x1c\n" +
 	"\toperation\x18\x01 \x01(\tR\toperation\x12%\n" +
-	"\x0einterval_hours\x18\x02 \x01(\rR\rintervalHours\"\x8d\x02\n" +
+	"\x0einterval_hours\x18\x02 \x01(\rR\rintervalHours\"\xaa\x02\n" +
 	"\x10DescribeResponse\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x1a\n" +
@@ -1421,7 +1453,8 @@ const file_plugin_proto_rawDesc = "" +
 	"operations\x18\x04 \x03(\v2\x1f.carrel.plugin.v1.OperationTypeR\n" +
 	"operations\x126\n" +
 	"\x05quota\x18\x05 \x03(\v2 .carrel.plugin.v1.QuotaDimensionR\x05quota\x126\n" +
-	"\aobjects\x18\x06 \x03(\v2\x1c.carrel.plugin.v1.ObjectKindR\aobjects\"\x0e\n" +
+	"\aobjects\x18\x06 \x03(\v2\x1c.carrel.plugin.v1.ObjectKindR\aobjects\x12\x1b\n" +
+	"\tsite_wide\x18\a \x01(\bR\bsiteWide\"\x0e\n" +
 	"\fProbeRequest\"E\n" +
 	"\rProbeResponse\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x16\n" +
