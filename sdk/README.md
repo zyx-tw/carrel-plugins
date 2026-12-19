@@ -34,6 +34,6 @@ SDK that speaks it gets a new minor version, and the table above gets a row.
 
 ## Start here
 
-- [Write your first plugin](https://carrel.zyx.tw/docs/plugins/first-plugin): from an empty
+- [Write your first plugin](https://carrel.zyx.tw/docs/plugins/write-a-plugin): from an empty
   directory to a tool on a test site.
 - [The protocol](../spec/README.md): every rule, for any language.
