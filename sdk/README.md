@@ -15,7 +15,8 @@ go get github.com/zyx-tw/carrel-plugins/sdk@latest
 | `pluginpb` | The protocol's messages and the gRPC service, generated from `spec/v1/plugin.proto` |
 | `serve` | The socket that systemd passes, or a socket path for a test run, and the server on it |
 | `contract` | The revision, the limits and `Check`, which lists every rule a `Describe` breaks |
-| `durable` | Files that a power loss leaves whole: the place to keep runs by idempotency key |
+| `durable` | Files that a power loss leaves whole |
+| `pluginstate` | A plugin's runs in `$STATE_DIRECTORY`, one durable file for each idempotency key |
 | `plugintest` | Helpers for a plugin's own Go tests: `Describe`, `UnknownKey`, `SameKey`, `Restart` |
 | `cmd/carrel-plugin-check` | A program that unpacks an archive, starts the plugin and checks it as the registry does |
 
@@ -28,6 +29,7 @@ SDK version.
 | SDK | Protocol | Revision a plugin reports | Carrel |
 | --- | --- | --- | --- |
 | 0.1.x | `carrel.plugin.v1` | 2 | v0.65.0 and later |
+| 0.2.x | `carrel.plugin.v1` | 2 | v0.65.0 and later |
 
 Carrel's agents accept the current revision and the one before it. When a new revision comes, the
 SDK that speaks it gets a new minor version, and the table above gets a row.
