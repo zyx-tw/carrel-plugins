@@ -1,2 +1,4 @@
 /sdk/carrel-plugin-check
 *.tar.gz
+__pycache__/
+.pytest_cache/

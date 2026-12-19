@@ -185,11 +185,12 @@ exactly what it declares. [`registry.schema.json`](../registry/registry.schema.j
 | `version` | The newest version, as `Describe` reports it |
 | `url`, `sha256` | Where to download its archive (https), and the archive's SHA-256 |
 | `network` | `true` when it needs the network, such as the Proxmox VE API |
+| `env_file` | `true` when it reads `/etc/carrel/plugins/<name>.env`, which holds its token and settings |
 | `pve` | The Proxmox VE privileges it needs, each a `path` and its `privs` |
 | `settings` | The names of the values the admin gives at install, such as `backup_storage` |
 
 Carrel makes the plugin's Proxmox VE token with exactly the `pve` privileges, on every node. A path
-may name a setting, such as `/storage/{backup_storage}`. Carrel refuses an entry that asks for
+may name a setting, such as `/storage/{backup_storage}`, or `{node}`, the node the token is made on. Carrel refuses an entry that asks for
 `VM.PowerMgmt`, `Sys.Modify`, `Permissions.Modify`, `User.Modify` or `Realm.Allocate`, or for any
 privilege on `/`.
 

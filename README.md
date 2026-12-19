@@ -27,6 +27,8 @@ author needs, apart from any Carrel site: the protocol, a Go SDK and the tests a
   runs on disk.
 - **Test with no site**: `plugintest` runs the protocol's rules from `go test`, and
   `carrel-plugin-check` checks a built archive.
+- **Install by asking**: [`registry/registry.json`](registry/registry.json) lists the plugins a
+  site can install with `plugin_install`.
 
 ## Quick start
 
@@ -43,6 +45,7 @@ The check prints the plugin's name, version and tools, and an empty `problems` l
 2. Serve it with `serve.Listener` and `serve.Serve`.
 3. Test it with `plugintest.Describe`, `plugintest.SameKey` and `plugintest.Restart`.
 4. Build one Linux amd64 program named `plugin`, and pack it alone in a `.tar.gz`.
+5. Publish it: add an entry to `registry/registry.json` in a pull request.
 
 ## How it works
 
