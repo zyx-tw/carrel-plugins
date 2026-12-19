@@ -168,9 +168,6 @@ func TestCheckNamesEachBrokenTenantRule(t *testing.T) {
 		{"holds", func(d *pluginpb.DescribeResponse) { d.Objects[0].Holds = []string{"migrate"} }, "declares no holds"},
 		{"disk", func(d *pluginpb.DescribeResponse) { d.Objects[0].Disk = true }, "neither disk nor gone"},
 		{"per machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Charges[0].Per = "cpu" }, "per no machine fact"},
-		{"schedule", func(d *pluginpb.DescribeResponse) {
-			d.Objects[0].Schedule = &pluginpb.Schedule{Operation: "add", IntervalHours: 24}
-		}, "has no schedule"},
 		{"stopped", func(d *pluginpb.DescribeResponse) { d.Operations[0].Stopped = true }, "cannot stop the machine or rewind"},
 		{"machine kind without machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Tenant = false }, `an operation on an object must require a top-level "machine"`},
 	} {
@@ -241,6 +238,66 @@ func TestCheckNamesEachBrokenMachineRule(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := owner()
+			c.change(d)
+			errs := Check(d)
+			for _, e := range errs {
+				if strings.Contains(e.Error(), c.want) {
+					return
+				}
+			}
+			t.Fatalf("Check: %v, want an error with %q", errs, c.want)
+		})
+	}
+}
+
+// sized is siteWide with revision 6: a tag charged by its size, refreshed
+// on a schedule of the tenant kind.
+func sized() *pluginpb.DescribeResponse {
+	d := siteWide()
+	d.Objects[0].Charges[0].Param = "gb"
+	d.Operations[0].ParamsSchema = `{"type":"object","properties":{"tag":{"type":"string"},"gb":{"type":"integer"}},"required":["tag","gb"]}`
+	d.Operations = append(d.Operations, &pluginpb.OperationType{
+		Name: "refresh", Member: true, ObjectKind: "tag", ObjectEffect: "use", ObjectParam: "tag",
+		ParamsSchema: `{"type":"object","properties":{"tag":{"type":"string"}},"required":["tag"]}`,
+	})
+	d.Objects[0].Schedule = &pluginpb.Schedule{Operation: "refresh", IntervalHours: 1}
+	return d
+}
+
+func TestRevision6BreaksNoRule(t *testing.T) {
+	if errs := Check(sized()); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	d := sized()
+	d.Contract = 5
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check of contract 5: %v", errs)
+	}
+}
+
+func TestCheckNamesEachBrokenRevision6Rule(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*pluginpb.DescribeResponse)
+		want   string
+	}{
+		{"param with per", func(d *pluginpb.DescribeResponse) {
+			d.Objects[0].Tenant, d.SiteWide = false, false
+			d.Objects[0].Charges[0].Per = "cpu"
+		}, "not with per"},
+		{"param name", func(d *pluginpb.DescribeResponse) { d.Objects[0].Charges[0].Param = "Size GB" }, "1 to 32 of a-z"},
+		{"create without param", func(d *pluginpb.DescribeResponse) {
+			d.Operations[0].ParamsSchema = `{"type":"object","properties":{"tag":{"type":"string"}},"required":["tag"]}`
+		}, "must require it as an integer"},
+		{"param a string", func(d *pluginpb.DescribeResponse) {
+			d.Operations[0].ParamsSchema = `{"type":"object","properties":{"tag":{"type":"string"},"gb":{"type":"string"}},"required":["tag","gb"]}`
+		}, "must require it as an integer"},
+		{"tenant schedule needs more", func(d *pluginpb.DescribeResponse) {
+			d.Operations[2].ParamsSchema = `{"type":"object","properties":{"tag":{"type":"string"},"machine":{"type":"string"}},"required":["tag","machine"]}`
+		}, "which a scheduled run does not give"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := sized()
 			c.change(d)
 			errs := Check(d)
 			for _, e := range errs {

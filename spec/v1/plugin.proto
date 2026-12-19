@@ -140,6 +140,12 @@ message Charge {
   string dimension = 1;
   double amount = 2;
   string per = 3;
+  // param (revision 6): the amount is times the value of this integer
+  // parameter of the call, such as a size the member asks for. Not with
+  // per. The create's value is charged; a use operation that passes the
+  // parameter again charges the difference, and is refused when the
+  // difference is over the limit.
+  string param = 4;
 }
 
 // A kind of object an operation can create. carrel keeps a record of each
@@ -164,8 +170,8 @@ message ObjectKind {
   // tenant, not to a machine. An operation on it need not require
   // "machine"; carrel then picks the site it counts on. Only a site_wide
   // plugin may declare such a kind, and the kind may not declare holds,
-  // disk, gone, a schedule or a charge per a machine fact. Its operations
-  // may not be stopped or rewind.
+  // disk, gone or a charge per a machine fact. Its operations may not be
+  // stopped or rewind. Revision 6 lets it have a schedule.
   bool tenant = 7;
   // machines (revision 5): an object of this kind may own up to this many
   // machines (1 to 8), which carrel creates for it when the plugin asks
@@ -207,11 +213,14 @@ message GuestStep {
 // still queued or running on it, or while its node does not report the
 // plugin. carrel remembers when it last started the runs of a machine, so a
 // restart does not start them all again. A plugin declares at most one kind
-// with a schedule.
+// with a schedule. On a tenant kind (revision 6) there is no machine: the
+// run is once per interval_hours on each object, with the object's name as
+// its only parameter.
 message Schedule {
   // operation: the name of one of the plugin's operations. It must be a
   // member operation with this object_kind and object_effect use, and its
-  // schema must require no parameter but "machine" and its object_param.
+  // schema must require no parameter but "machine" and its object_param;
+  // for a tenant kind, no parameter but its object_param.
   string operation = 1;
   // interval_hours: 1 to 720.
   uint32 interval_hours = 2;
@@ -273,8 +282,15 @@ message StartRequest {
   // of this run. Carrel sets it on an operation that changes an object of a
   // kind with machines, and on no other. A plugin whose operation needs them must refuse a start
   // without it, as INVALID_ARGUMENT: an agent built before the field drops
-  // it, and the requests would never be answered.
+  // it, and the requests would never be answered. Revision 6 also sets it
+  // on an operation of a site_wide plugin that changes an object of any
+  // kind.
   bool calls = 8;
+  // tenant (revision 6): the tenant the operation acts in, as t and its
+  // number, such as t12: the same for the tenant's whole life and never
+  // another's. A plugin may start the names it keeps for a tenant with it;
+  // a connection request's role must start with it and "_".
+  string tenant = 9;
 }
 
 message GetRequest {
@@ -316,8 +332,10 @@ message Operation {
   // answers on the next GetRequest. Send each request in every answer until
   // its answer is done; a request with an id carrel already took is the
   // same request. Only an operation that changes an object of a kind with
-  // machines may ask, not a read, a list or a dry run, and only when
-  // StartRequest.calls was set. At most 8 open at once and 32 in a run.
+  // machines may ask, or (revision 6) one of a site_wide plugin that
+  // changes an object of any kind; not a read, a list or a dry run, and
+  // only when StartRequest.calls was set. At most 8 open at once and 32 in
+  // a run.
   repeated Request requests = 11;
 }
 
@@ -326,17 +344,36 @@ message Operation {
 message Request {
   // id: unique within the run, 1 to 32 of a-z, 0-9 and -.
   string id = 1;
-  // kind: machine_create, machine_delete or guest.
+  // kind: machine_create, machine_delete, guest or (revision 6) connection.
   //   machine_create: args {name, image, size, cpu, memory_mb, disk_gb,
   //     swap_mb, packages}, as machine_create takes them. carrel creates a
   //     VM owned by the operation's object, as the caller, and answers
   //     {machine: {vmid, allocation_id, name, ip, node, state}}.
   //   machine_delete: args {machine: vmid}, a machine this object owns.
+  //     Revision 6 adds the argument database {name, data_disk_gb}, as
+  //     machine_create takes it: carrel makes a database machine.
   //   guest: args {machine: vmid, step, input, files: [{path, content,
-  //     mode}]}, a machine an object of this plugin owns in the same tenant.
+  //     mode}]}, a machine an object of this plugin owns in the same tenant,
+  //     or (revision 6, site_wide plugins) in any tenant.
   //     carrel writes the files, then runs the named step, and answers
   //     {exit_code, output, report}: the end of its output and the JSON the
   //     step left in /var/lib/carrel/plugin/report.json.
+  //   connection (revision 6): args {client: {machine: name} or {app: name},
+  //     server: vmid, port, role, revoke}. Lets a member's machine, or the
+  //     machine of a member's app, of the caller's tenant connect to port of
+  //     server, a database machine an object of this plugin owns, as role.
+  //     The role is 1 to 32 of a-z, 0-9 and _, and starts with
+  //     StartRequest.tenant and "_". carrel opens the port to the caller's
+  //     tenant, gives the client machine a certificate for the role signed
+  //     by the site's database CA and the file
+  //     ~/database-<server name>-<role>.env with DATABASE_URL, and gives a
+  //     named app that DATABASE_URL. It answers {client: {name, vmid,
+  //     allocation_id, ip}, server: {name, ip}, file}. With revoke true it
+  //     takes all of that back. The connection belongs to the operation's
+  //     object, and goes when the object's record goes or the client
+  //     machine is deleted. On the server, carrel writes the rule that lets
+  //     the role in from the client with its certificate, as for any grant
+  //     of a database machine; the plugin makes the role itself.
   string kind = 2;
   // args: a JSON object, at most 64 KiB.
   string args = 3;

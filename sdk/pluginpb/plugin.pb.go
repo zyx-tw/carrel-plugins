@@ -401,10 +401,16 @@ func (x *QuotaDimension) GetPerSite() bool {
 // object, or times a fact of the object's machine (per is cpu, memory_mb or
 // disk_gb).
 type Charge struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Dimension     string                 `protobuf:"bytes,1,opt,name=dimension,proto3" json:"dimension,omitempty"`
-	Amount        float64                `protobuf:"fixed64,2,opt,name=amount,proto3" json:"amount,omitempty"`
-	Per           string                 `protobuf:"bytes,3,opt,name=per,proto3" json:"per,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Dimension string                 `protobuf:"bytes,1,opt,name=dimension,proto3" json:"dimension,omitempty"`
+	Amount    float64                `protobuf:"fixed64,2,opt,name=amount,proto3" json:"amount,omitempty"`
+	Per       string                 `protobuf:"bytes,3,opt,name=per,proto3" json:"per,omitempty"`
+	// param (revision 6): the amount is times the value of this integer
+	// parameter of the call, such as a size the member asks for. Not with
+	// per. The create's value is charged; a use operation that passes the
+	// parameter again charges the difference, and is refused when the
+	// difference is over the limit.
+	Param         string `protobuf:"bytes,4,opt,name=param,proto3" json:"param,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -460,6 +466,13 @@ func (x *Charge) GetPer() string {
 	return ""
 }
 
+func (x *Charge) GetParam() string {
+	if x != nil {
+		return x.Param
+	}
+	return ""
+}
+
 // A kind of object an operation can create. carrel keeps a record of each
 // object, charges it to the tenant and refuses the actions in holds while
 // the object's machine has one.
@@ -483,8 +496,8 @@ type ObjectKind struct {
 	// tenant, not to a machine. An operation on it need not require
 	// "machine"; carrel then picks the site it counts on. Only a site_wide
 	// plugin may declare such a kind, and the kind may not declare holds,
-	// disk, gone, a schedule or a charge per a machine fact. Its operations
-	// may not be stopped or rewind.
+	// disk, gone or a charge per a machine fact. Its operations may not be
+	// stopped or rewind. Revision 6 lets it have a schedule.
 	Tenant bool `protobuf:"varint,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// machines (revision 5): an object of this kind may own up to this many
 	// machines (1 to 8), which carrel creates for it when the plugin asks
@@ -715,12 +728,15 @@ func (x *GuestStep) GetCommand() []string {
 // still queued or running on it, or while its node does not report the
 // plugin. carrel remembers when it last started the runs of a machine, so a
 // restart does not start them all again. A plugin declares at most one kind
-// with a schedule.
+// with a schedule. On a tenant kind (revision 6) there is no machine: the
+// run is once per interval_hours on each object, with the object's name as
+// its only parameter.
 type Schedule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// operation: the name of one of the plugin's operations. It must be a
 	// member operation with this object_kind and object_effect use, and its
-	// schema must require no parameter but "machine" and its object_param.
+	// schema must require no parameter but "machine" and its object_param;
+	// for a tenant kind, no parameter but its object_param.
 	Operation string `protobuf:"bytes,1,opt,name=operation,proto3" json:"operation,omitempty"`
 	// interval_hours: 1 to 720.
 	IntervalHours uint32 `protobuf:"varint,2,opt,name=interval_hours,json=intervalHours,proto3" json:"interval_hours,omitempty"`
@@ -992,8 +1008,15 @@ type StartRequest struct {
 	// of this run. Carrel sets it on an operation that changes an object of a
 	// kind with machines, and on no other. A plugin whose operation needs them must refuse a start
 	// without it, as INVALID_ARGUMENT: an agent built before the field drops
-	// it, and the requests would never be answered.
-	Calls         bool `protobuf:"varint,8,opt,name=calls,proto3" json:"calls,omitempty"`
+	// it, and the requests would never be answered. Revision 6 also sets it
+	// on an operation of a site_wide plugin that changes an object of any
+	// kind.
+	Calls bool `protobuf:"varint,8,opt,name=calls,proto3" json:"calls,omitempty"`
+	// tenant (revision 6): the tenant the operation acts in, as t and its
+	// number, such as t12: the same for the tenant's whole life and never
+	// another's. A plugin may start the names it keeps for a tenant with it;
+	// a connection request's role must start with it and "_".
+	Tenant        string `protobuf:"bytes,9,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1082,6 +1105,13 @@ func (x *StartRequest) GetCalls() bool {
 		return x.Calls
 	}
 	return false
+}
+
+func (x *StartRequest) GetTenant() string {
+	if x != nil {
+		return x.Tenant
+	}
+	return ""
 }
 
 type GetRequest struct {
@@ -1211,8 +1241,10 @@ type Operation struct {
 	// answers on the next GetRequest. Send each request in every answer until
 	// its answer is done; a request with an id carrel already took is the
 	// same request. Only an operation that changes an object of a kind with
-	// machines may ask, not a read, a list or a dry run, and only when
-	// StartRequest.calls was set. At most 8 open at once and 32 in a run.
+	// machines may ask, or (revision 6) one of a site_wide plugin that
+	// changes an object of any kind; not a read, a list or a dry run, and
+	// only when StartRequest.calls was set. At most 8 open at once and 32 in
+	// a run.
 	Requests      []*Request `protobuf:"bytes,11,rep,name=requests,proto3" json:"requests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1331,17 +1363,36 @@ type Request struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// id: unique within the run, 1 to 32 of a-z, 0-9 and -.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// kind: machine_create, machine_delete or guest.
+	// kind: machine_create, machine_delete, guest or (revision 6) connection.
 	//   machine_create: args {name, image, size, cpu, memory_mb, disk_gb,
 	//     swap_mb, packages}, as machine_create takes them. carrel creates a
 	//     VM owned by the operation's object, as the caller, and answers
 	//     {machine: {vmid, allocation_id, name, ip, node, state}}.
 	//   machine_delete: args {machine: vmid}, a machine this object owns.
+	//     Revision 6 adds the argument database {name, data_disk_gb}, as
+	//     machine_create takes it: carrel makes a database machine.
 	//   guest: args {machine: vmid, step, input, files: [{path, content,
-	//     mode}]}, a machine an object of this plugin owns in the same tenant.
+	//     mode}]}, a machine an object of this plugin owns in the same tenant,
+	//     or (revision 6, site_wide plugins) in any tenant.
 	//     carrel writes the files, then runs the named step, and answers
 	//     {exit_code, output, report}: the end of its output and the JSON the
 	//     step left in /var/lib/carrel/plugin/report.json.
+	//   connection (revision 6): args {client: {machine: name} or {app: name},
+	//     server: vmid, port, role, revoke}. Lets a member's machine, or the
+	//     machine of a member's app, of the caller's tenant connect to port of
+	//     server, a database machine an object of this plugin owns, as role.
+	//     The role is 1 to 32 of a-z, 0-9 and _, and starts with
+	//     StartRequest.tenant and "_". carrel opens the port to the caller's
+	//     tenant, gives the client machine a certificate for the role signed
+	//     by the site's database CA and the file
+	//     ~/database-<server name>-<role>.env with DATABASE_URL, and gives a
+	//     named app that DATABASE_URL. It answers {client: {name, vmid,
+	//     allocation_id, ip}, server: {name, ip}, file}. With revoke true it
+	//     takes all of that back. The connection belongs to the operation's
+	//     object, and goes when the object's record goes or the client
+	//     machine is deleted. On the server, carrel writes the rule that lets
+	//     the role in from the client with its certificate, as for any grant
+	//     of a database machine; the plugin makes the role itself.
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// args: a JSON object, at most 64 KiB.
 	Args          string `protobuf:"bytes,3,opt,name=args,proto3" json:"args,omitempty"`
@@ -1757,11 +1808,12 @@ const file_plugin_proto_rawDesc = "" +
 	"\x06period\x18\x05 \x01(\tR\x06period\x12(\n" +
 	"\x10period_time_zone\x18\x06 \x01(\tR\x0eperiodTimeZone\x12\x14\n" +
 	"\x05title\x18\a \x01(\tR\x05title\x12\x19\n" +
-	"\bper_site\x18\b \x01(\bR\aperSite\"P\n" +
+	"\bper_site\x18\b \x01(\bR\aperSite\"f\n" +
 	"\x06Charge\x12\x1c\n" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
-	"\x03per\x18\x03 \x01(\tR\x03per\"\xb4\x02\n" +
+	"\x03per\x18\x03 \x01(\tR\x03per\x12\x14\n" +
+	"\x05param\x18\x04 \x01(\tR\x05param\"\xb4\x02\n" +
 	"\n" +
 	"ObjectKind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x122\n" +
@@ -1795,7 +1847,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\fProbeRequest\"E\n" +
 	"\rProbeResponse\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xf0\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x88\x02\n" +
 	"\fStartRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x16\n" +
@@ -1804,7 +1856,8 @@ const file_plugin_proto_rawDesc = "" +
 	"\vreservation\x18\x05 \x01(\tR\vreservation\x12\x18\n" +
 	"\amachine\x18\x06 \x01(\tR\amachine\x12\x16\n" +
 	"\x06caller\x18\a \x01(\tR\x06caller\x12\x14\n" +
-	"\x05calls\x18\b \x01(\bR\x05calls\"i\n" +
+	"\x05calls\x18\b \x01(\bR\x05calls\x12\x16\n" +
+	"\x06tenant\x18\t \x01(\tR\x06tenant\"i\n" +
 	"\n" +
 	"GetRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x122\n" +
