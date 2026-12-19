@@ -23,6 +23,7 @@ Carrel 外掛不改 Carrel 本身，就能幫它加工具。這個 repo 放外�
 
 - **任何語言都能寫**：[`spec/`](spec/README.md) 定義協定與 manifest。
 - **用 Go 快速開始**：[`sdk/`](sdk/README.md) 接好 socket、檢查你的 `Describe`、把執行紀錄存到磁碟。
+- **說一句話就裝好**：[`registry/registry.json`](registry/registry.json) 列出站點能用 `plugin_install` 裝的外掛。
 - **不用站點就能測**：`plugintest` 在 `go test` 裡跑協定規則，`carrel-plugin-check` 檢查打包好的封存檔。
 
 ## 快速開始
@@ -40,6 +41,7 @@ go run github.com/zyx-tw/carrel-plugins/sdk/cmd/carrel-plugin-check@latest -arch
 2. 用 `serve.Listener` 與 `serve.Serve` 提供服務。
 3. 用 `plugintest.Describe`、`plugintest.SameKey`、`plugintest.Restart` 測試。
 4. 編出 1 個名為 `plugin` 的 Linux amd64 程式，單獨打包成 `.tar.gz`。
+5. 發布：開 pull request，在 `registry/registry.json` 加 1 筆。
 
 ## 運作方式
 

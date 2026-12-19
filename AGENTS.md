@@ -9,6 +9,7 @@ use it lives in `README.md`; the protocol lives in `spec/README.md`.
 | --- | --- | --- |
 | `spec/` | The protocol: `v1/plugin.proto` and its rules in prose | Protocol `vN` and a revision |
 | `sdk/` | The Go module `github.com/zyx-tw/carrel-plugins/sdk` | SemVer, tags `sdk/vX.Y.Z` |
+| `registry/` | `registry.json`, the plugins a site can install, and its schema and check | Each entry by its plugin's version |
 
 ## Checks
 
@@ -22,7 +23,23 @@ go test -race -count=1 ./...
 sh pluginpb/gen.sh && git diff --exit-code -- pluginpb
 ```
 
+For the registry:
+
+```sh
+cd registry && uv run --with jsonschema --with pytest pytest -q && cd ..
+uv run --with jsonschema registry/check.py --base origin/main
+```
+
 The `alint` check runs the house rules on the diff.
+
+## Changing the registry
+
+1. One entry per plugin, at its newest version. An older version stays in each site's `site.json`.
+2. A version, once listed, never changes its `sha256`. Its `url` may move to a mirror with the same
+   bytes. Fix a bad archive with a new version.
+3. A new plugin, or new `pve` privileges, needs a maintainer's review of what it asks for. The check
+   refuses `VM.PowerMgmt`, `Sys.Modify`, `Permissions.Modify`, `User.Modify` and `Realm.Allocate`.
+4. Remove an entry to stop new installs. Sites that have it keep it until an admin removes it.
 
 ## Changing the protocol
 

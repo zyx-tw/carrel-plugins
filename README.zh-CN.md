@@ -23,6 +23,7 @@ Carrel 插件不改 Carrel 本身，就能帮它加工具。这个 repo 放插�
 
 - **任何语言都能写**：[`spec/`](spec/README.md) 定义协议与 manifest。
 - **用 Go 快速开始**：[`sdk/`](sdk/README.md) 接好 socket、检查你的 `Describe`、把运行记录存到磁盘。
+- **说一句话就装好**：[`registry/registry.json`](registry/registry.json) 列出站点能用 `plugin_install` 装的插件。
 - **不用站点就能测**：`plugintest` 在 `go test` 里跑协议规则，`carrel-plugin-check` 检查打包好的归档文件。
 
 ## 快速开始
@@ -40,6 +41,7 @@ go run github.com/zyx-tw/carrel-plugins/sdk/cmd/carrel-plugin-check@latest -arch
 2. 用 `serve.Listener` 与 `serve.Serve` 提供服务。
 3. 用 `plugintest.Describe`、`plugintest.SameKey`、`plugintest.Restart` 测试。
 4. 编译出 1 个名为 `plugin` 的 Linux amd64 程序，单独打包成 `.tar.gz`。
+5. 发布：开 pull request，在 `registry/registry.json` 加 1 笔。
 
 ## 运作方式
 
