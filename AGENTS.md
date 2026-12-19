@@ -9,6 +9,7 @@ use it lives in `README.md`; the protocol lives in `spec/README.md`.
 | --- | --- | --- |
 | `spec/` | The protocol: `v1/plugin.proto` and its rules in prose | Protocol `vN` and a revision |
 | `sdk/` | The Go module `github.com/zyx-tw/carrel-plugins/sdk` | SemVer, tags `sdk/vX.Y.Z` |
+| `examples/notes/` | The example plugin, its own module on the released SDK | Not released |
 | `registry/` | `registry.json`, the plugins a site can install, and its schema and check | Each entry by its plugin's version |
 
 ## Checks
