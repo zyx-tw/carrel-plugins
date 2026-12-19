@@ -12,9 +12,9 @@
 </div>
 
 ```
-> "Put the tag web on my machine demo on Carrel."
-  ⚡ tag_add { machine: "demo", tag: "web" }
-✓ {"delta": {"tags": 1}}
+> "Install the notes plugin on Carrel."
+  ⚡ plugin_create { plugin: "notes", confirm: "notes" }
+✓ {"plugin": {"name": "notes", "version": "0.1.0", "state": "installing"}}
 ```
 
 A Carrel plugin adds tools to Carrel without changing Carrel. This repository holds what a plugin
@@ -28,7 +28,7 @@ author needs, apart from any Carrel site: the protocol, a Go SDK and the tests a
 - **Test with no site**: `plugintest` runs the protocol's rules from `go test`, and
   `carrel-plugin-check` checks a built archive.
 - **Install by asking**: [`registry/registry.json`](registry/registry.json) lists the plugins a
-  site can install with `plugin_install`.
+  site can install with `plugin_create`.
 
 ## Quick start
 
@@ -42,6 +42,7 @@ The check prints the plugin's name, version and tools, and an empty `problems` l
 ## Usage
 
 1. Implement `pluginpb.PluginServer`: `Describe`, `Probe` and the operations.
+   [`examples/notes`](examples/notes) is a whole plugin in 2 files.
 2. Serve it with `serve.Listener` and `serve.Serve`.
 3. Test it with `plugintest.Describe`, `plugintest.SameKey` and `plugintest.Restart`.
 4. Build one Linux amd64 program named `plugin`, and pack it alone in a `.tar.gz`.

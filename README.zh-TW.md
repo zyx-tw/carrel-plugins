@@ -12,9 +12,9 @@
 </div>
 
 ```
-> "Put the tag web on my machine demo on Carrel."
-  ⚡ tag_add { machine: "demo", tag: "web" }
-✓ {"delta": {"tags": 1}}
+> "Install the notes plugin on Carrel."
+  ⚡ plugin_create { plugin: "notes", confirm: "notes" }
+✓ {"plugin": {"name": "notes", "version": "0.1.0", "state": "installing"}}
 ```
 
 Carrel 外掛不改 Carrel 本身，就能幫它加工具。這個 repo 放外掛作者需要的全部東西：協定、Go SDK、外掛必須通過的測試。不需要任何 Carrel 站點。
@@ -23,7 +23,7 @@ Carrel 外掛不改 Carrel 本身，就能幫它加工具。這個 repo 放外�
 
 - **任何語言都能寫**：[`spec/`](spec/README.md) 定義協定與 manifest。
 - **用 Go 快速開始**：[`sdk/`](sdk/README.md) 接好 socket、檢查你的 `Describe`、把執行紀錄存到磁碟。
-- **說一句話就裝好**：[`registry/registry.json`](registry/registry.json) 列出站點能用 `plugin_install` 裝的外掛。
+- **說一句話就裝好**：[`registry/registry.json`](registry/registry.json) 列出站點能用 `plugin_create` 裝的外掛。
 - **不用站點就能測**：`plugintest` 在 `go test` 裡跑協定規則，`carrel-plugin-check` 檢查打包好的封存檔。
 
 ## 快速開始
@@ -38,6 +38,7 @@ go run github.com/zyx-tw/carrel-plugins/sdk/cmd/carrel-plugin-check@latest -arch
 ## 用法
 
 1. 實作 `pluginpb.PluginServer`：`Describe`、`Probe` 與各個操作。
+   [`examples/notes`](examples/notes) 用 2 個檔案寫完一個外掛。
 2. 用 `serve.Listener` 與 `serve.Serve` 提供服務。
 3. 用 `plugintest.Describe`、`plugintest.SameKey`、`plugintest.Restart` 測試。
 4. 編出 1 個名為 `plugin` 的 Linux amd64 程式，單獨打包成 `.tar.gz`。
