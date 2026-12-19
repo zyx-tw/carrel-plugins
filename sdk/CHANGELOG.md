@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.2.0...sdk/v0.3.0) (2026-12-19)
+
+
+### Features
+
+* **sdk:** schedules on object kinds and per-site quota dimensions (revision 3) ([#11](https://github.com/zyx-tw/carrel-plugins/issues/11)) ([8582eae](https://github.com/zyx-tw/carrel-plugins/commit/8582eae1a5a4e54c775f8b47bf16500f03cb122b))
+
 ## [0.2.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.1.0...sdk/v0.2.0) (2026-12-19)
 
 
