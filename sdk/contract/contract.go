@@ -85,6 +85,12 @@ var ResultKeys = []string{"ok", "error", "operation", "dry_run", "reserved", "re
 	"plugin", "node", "task", "suggestions", "next_action", "object", "quota_after", "machine", "power_state",
 	"power_state_restored", "downtime_expected", "delta", "quota_before", "limit_delta", "requirements", "ready_to_apply"}
 
+// CarrelDriven are the plugins Carrel drives through tools of its own: it
+// runs the freeze plugin under machine_freeze and machine_thaw. None of their
+// operations is a tool, so the rules of tools, quota and objects do not apply,
+// and no other plugin may take their names.
+var CarrelDriven = []string{"freeze"}
+
 // Check returns every rule d breaks, empty when Carrel accepts all of it.
 func Check(d *pluginpb.DescribeResponse) []error {
 	var errs []error
@@ -97,6 +103,9 @@ func Check(d *pluginpb.DescribeResponse) []error {
 	}
 	if !slices.Contains(Revisions, d.GetContract()) {
 		add("contract %d is not a revision agents accept (%v)", d.GetContract(), Revisions)
+	}
+	if slices.Contains(CarrelDriven, d.GetName()) {
+		return errs
 	}
 	if len(d.GetOperations()) > MaxOperations {
 		add("more than %d operations", MaxOperations)

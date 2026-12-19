@@ -85,6 +85,9 @@ web pages, its API, its MCP server and its command line, with the same name on e
 A plugin declares at most 16 operations. When an operation has the name of one of Carrel's own
 tools, Carrel's own wins.
 
+The name `freeze` is taken: Carrel drives that plugin through its own tools `machine_freeze` and
+`machine_thaw`, so none of its operations is a tool.
+
 `params.machine` holds the machine's VMID, never its name. `StartRequest.machine` holds the facts:
 `vmid`, `allocation_id`, `kind`, `node`, `cpu`, `memory_mb`, `disk_gb`, `power_state` and
 `configuration`. A later machine can have the same VMID, but never the same `allocation_id`.
