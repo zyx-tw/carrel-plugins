@@ -33,7 +33,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 3 | Schedules on object kinds, per-site quota dimensions | v0.86.0 |
 | 4 | Site-wide plugins, tenant object kinds | v0.86.0 |
 | 5 | Machines an object owns, the guest channel, requests | v0.87.0 |
-| 6 | Charges by a parameter, schedules on tenant kinds, `StartRequest.tenant`, requests of site-wide plugins, database machines and connections | v0.88.0 |
+| 6 | Charges by a parameter, schedules on tenant kinds, `StartRequest.tenant`, requests of site-wide plugins, database machines and connections | v0.87.0 |
 
 ## Lifecycle
 
