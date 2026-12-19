@@ -29,6 +29,12 @@ def test_a_path_names_only_its_settings():
     assert any("{other}" in line for line in out)
 
 
+def test_a_setting_is_never_called_node():
+    def edit(p):
+        p["settings"].append("node")
+    assert changed(edit)
+
+
 def test_the_root_path_is_refused():
     out = changed(lambda p: p["pve"].append({"path": "/", "privs": ["Sys.Audit"]}))
     assert out

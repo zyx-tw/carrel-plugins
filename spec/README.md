@@ -190,9 +190,9 @@ exactly what it declares. [`registry.schema.json`](../registry/registry.schema.j
 | `settings` | The names of the values the admin gives at install, such as `backup_storage` |
 
 Carrel makes the plugin's Proxmox VE token with exactly the `pve` privileges, on every node. A path
-may name a setting, such as `/storage/{backup_storage}`, or `{node}`, the node the token is made on. Carrel refuses an entry that asks for
-`VM.PowerMgmt`, `Sys.Modify`, `Permissions.Modify`, `User.Modify` or `Realm.Allocate`, or for any
-privilege on `/`.
+may name a setting, such as `/storage/{backup_storage}`, or `{node}`, the node the token is made on.
+The schema refuses a privilege on `/` and the privileges no plugin may hold (its `not` list of
+`privs`), and Carrel checks each entry against the same schema before an install.
 
 A version, once published, never changes its `sha256`. Its `url` may move to a mirror with the same
 bytes.

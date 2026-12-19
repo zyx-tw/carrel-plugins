@@ -3,8 +3,8 @@
     uv run --with jsonschema registry/check.py [--base REF] [--offline]
 
 1. The file follows registry.schema.json, and each name is listed once.
-2. No plugin asks for a privilege Carrel refuses, and every {placeholder} in a
-   path is one of its settings or {node}.
+   The schema also lists the privileges Carrel refuses.
+2. Every {placeholder} in a path is one of the plugin's settings or {node}.
 3. With --base, a version listed there keeps its sha256 here: a published
    archive never changes.
 4. Unless --offline, each archive downloads, matches its sha256, and passes
@@ -25,9 +25,6 @@ import jsonschema
 
 HERE = Path(__file__).resolve().parent
 SDK = HERE.parent / "sdk"
-# What a plugin may never hold: power stays with Carrel, and no plugin may
-# grant itself or anyone else more.
-FORBIDDEN = {"VM.PowerMgmt", "Sys.Modify", "Permissions.Modify", "User.Modify", "Realm.Allocate", "Realm.AllocateUser"}
 PLACEHOLDER = re.compile(r"\{([^}]*)\}")
 
 
@@ -45,8 +42,6 @@ def problems(registry, base=None):
             out.append(f"{name}: listed twice")
         seen.add(name)
         for grant in p["pve"]:
-            for priv in sorted(set(grant["privs"]) & FORBIDDEN):
-                out.append(f"{name}: {grant['path']} asks for {priv}, which Carrel refuses")
             for word in PLACEHOLDER.findall(grant["path"]):
                 if word != "node" and word not in p["settings"]:
                     out.append(f"{name}: {grant['path']} names {{{word}}}, which is not one of its settings")
@@ -57,7 +52,13 @@ def problems(registry, base=None):
     return out
 
 
-def check_archive(p, work):
+def build_checker(work):
+    out = Path(work, "carrel-plugin-check")
+    subprocess.run(["go", "build", "-o", str(out), "./cmd/carrel-plugin-check"], cwd=SDK, check=True)
+    return out
+
+
+def check_archive(p, work, checker):
     path = Path(work, p["name"] + ".tar.gz")
     with urllib.request.urlopen(p["url"], timeout=120) as response:
         path.write_bytes(response.read())
@@ -65,12 +66,12 @@ def check_archive(p, work):
     if digest != p["sha256"]:
         return [f"{p['name']}: {p['url']} has sha256 {digest}, not {p['sha256']}"]
     done = subprocess.run(
-        ["go", "run", "./cmd/carrel-plugin-check", "-archive", str(path), "-name", p["name"], "-version", p["version"],
+        [str(checker), "-archive", str(path), "-name", p["name"], "-version", p["version"],
          "-sha256", p["sha256"]],
-        cwd=SDK, capture_output=True, text=True, check=False,
+        capture_output=True, text=True, check=False,
     )
-    if done.returncode == 2:
-        return [f"{p['name']}: {done.stderr.strip()}"]
+    if done.returncode not in (0, 1):
+        return [f"{p['name']}: {done.stderr.strip() or 'carrel-plugin-check failed'}"]
     report = json.loads(done.stdout)
     return [f"{p['name']}: {problem}" for problem in report["problems"]]
 
@@ -88,8 +89,9 @@ def main():
     out = problems(registry, base)
     if not out and not args.offline:
         with tempfile.TemporaryDirectory() as work:
+            checker = build_checker(work)
             for p in registry["plugins"]:
-                out += check_archive(p, work)
+                out += check_archive(p, work, checker)
     for line in out:
         print(line)
     if out:
