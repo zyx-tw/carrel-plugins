@@ -187,3 +187,68 @@ func TestCheckNamesEachBrokenTenantRule(t *testing.T) {
 		})
 	}
 }
+
+// owner is a site-wide plugin whose tenant kind owns a machine and runs a
+// step in it (revision 5).
+func owner() *pluginpb.DescribeResponse {
+	d := siteWide()
+	d.Objects[0].Machines = 1
+	d.Objects[0].Guest = &pluginpb.GuestChannel{
+		Steps: []*pluginpb.GuestStep{{Name: "setup", Command: []string{"/usr/bin/apt-get", "install", "-y", "nginx"}}},
+		Paths: []string{"/etc/nginx/conf.d"},
+	}
+	return d
+}
+
+func TestAKindThatOwnsMachinesBreaksNoRule(t *testing.T) {
+	if errs := Check(owner()); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	// A plugin may set the fields and still declare an older revision.
+	d := owner()
+	d.Contract = 4
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check of contract 4: %v", errs)
+	}
+}
+
+func TestCheckNamesEachBrokenMachineRule(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*pluginpb.DescribeResponse)
+		want   string
+	}{
+		{"too many machines", func(d *pluginpb.DescribeResponse) { d.Objects[0].Machines = 9 }, "machines must be 0 to 8"},
+		{"guest without machines", func(d *pluginpb.DescribeResponse) { d.Objects[0].Machines = 0 }, "needs a kind that owns machines"},
+		{"gone", func(d *pluginpb.DescribeResponse) {
+			d.SiteWide, d.Objects[0].Tenant, d.Objects[0].Gone = false, false, true
+		}, "a gone kind owns no machine"},
+		{"step name", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Steps[0].Name = "Setup" }, "unique name"},
+		{"step twice", func(d *pluginpb.DescribeResponse) {
+			d.Objects[0].Guest.Steps = append(d.Objects[0].Guest.Steps, d.Objects[0].Guest.Steps[0])
+		}, "unique name"},
+		{"relative command", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Steps[0].Command[0] = "apt-get" }, "absolute path"},
+		{"empty command", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Steps[0].Command = nil }, "absolute path"},
+		{"long argument", func(d *pluginpb.DescribeResponse) {
+			d.Objects[0].Guest.Steps[0].Command[1] = strings.Repeat("x", MaxStepArg+1)
+		}, "at most 1024 bytes"},
+		{"root path", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "/" }, "guest path"},
+		{"relative path", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "etc/nginx" }, "guest path"},
+		{"dot dot", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "/etc/../root" }, "guest path"},
+		{"carrel's directory", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "/etc/carrel" }, "guest path"},
+		{"inside carrel's directory", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "/var/lib/carrel/plugin" }, "guest path"},
+		{"above carrel's directory", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Paths[0] = "/usr/local/lib" }, "guest path"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := owner()
+			c.change(d)
+			errs := Check(d)
+			for _, e := range errs {
+				if strings.Contains(e.Error(), c.want) {
+					return
+				}
+			}
+			t.Fatalf("Check: %v, want an error with %q", errs, c.want)
+		})
+	}
+}

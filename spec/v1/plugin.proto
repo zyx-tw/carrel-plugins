@@ -167,6 +167,36 @@ message ObjectKind {
   // disk, gone, a schedule or a charge per a machine fact. Its operations
   // may not be stopped or rewind.
   bool tenant = 7;
+  // machines (revision 5): an object of this kind may own up to this many
+  // machines (1 to 8), which carrel creates for it when the plugin asks
+  // (Request kind machine_create). carrel creates each as machine_create
+  // does, in the caller's tenant and charged to its quota, and deletes each
+  // once the object's record is gone. While the record exists, the machine
+  // cannot be deleted, frozen or renamed. 0: the kind owns no machine.
+  uint32 machines = 8;
+  // guest (revision 5): what the plugin may do inside a machine an object
+  // of this kind owns. carrel writes it into the guest when the machine is
+  // made; later the plugin can only name a step and write under a path. A
+  // kind with a guest channel must own machines.
+  GuestChannel guest = 9;
+}
+
+// What a plugin may do inside a machine its object owns (revision 5).
+message GuestChannel {
+  // steps: named commands, run as root in the guest with the request's
+  // input as JSON on stdin. At most 16.
+  repeated GuestStep steps = 1;
+  // paths: absolute directories the plugin may write files under, such as
+  // /etc/myservice. At most 8; not /, and no "..".
+  repeated string paths = 2;
+}
+
+message GuestStep {
+  // name: a-z, 0-9 and -, as an operation's name.
+  string name = 1;
+  // command: the argv, run without a shell. 1 to 32 items, each at most
+  // 1 KiB; the first is an absolute path.
+  repeated string command = 2;
 }
 
 // A Schedule makes carrel start an operation on every ready object of its
@@ -239,10 +269,18 @@ message StartRequest {
   // it keeps for a member by it; who may act on a machine is carrel's
   // check, already made.
   string caller = 7;
+  // calls (revision 5): carrel answers the requests in Operation.requests
+  // of this run. A plugin whose operation needs them must refuse a start
+  // without it, as INVALID_ARGUMENT: an agent built before the field drops
+  // it, and the requests would never be answered.
+  bool calls = 8;
 }
 
 message GetRequest {
   string idempotency_key = 1;
+  // answers (revision 5): how each request the run made so far went, by
+  // its id. A request with no answer yet has not been taken up.
+  repeated Answer answers = 2;
 }
 
 message CancelRequest {
@@ -273,6 +311,45 @@ message Operation {
   // made_nothing: true on a failed create or delete says the plugin checked and
   // changed nothing, so carrel drops the object record.
   string error_details = 10;
+  // requests (revision 5): what the run asks carrel to do for it, with
+  // answers on the next GetRequest. Send each request in every answer until
+  // its answer is done; a request with an id carrel already took is the
+  // same request. Only an operation on an object, not a read, a list or a
+  // dry run, may ask, and only when StartRequest.calls was set. At most 8
+  // open at once and 32 in a run.
+  repeated Request requests = 11;
+}
+
+// A kernel-mediated call (revision 5): the plugin asks, carrel checks and
+// does it.
+message Request {
+  // id: unique within the run, 1 to 32 of a-z, 0-9 and -.
+  string id = 1;
+  // kind: machine_create, machine_delete or guest.
+  //   machine_create: args {name, image, size, cpu, memory_mb, disk_gb,
+  //     swap_mb, packages}, as machine_create takes them. carrel creates a
+  //     VM owned by the operation's object, as the caller, and answers
+  //     {machine: {vmid, allocation_id, name, ip, node, state}}.
+  //   machine_delete: args {machine: vmid}, a machine this object owns.
+  //   guest: args {machine: vmid, step, input, files: [{path, content,
+  //     mode}]}, a machine an object of this plugin owns in the same tenant.
+  //     carrel writes the files, then runs the named step, and answers
+  //     {exit_code, output, report}: the end of its output and the JSON the
+  //     step left in /var/lib/carrel/plugin/report.json.
+  string kind = 2;
+  // args: a JSON object, at most 64 KiB.
+  string args = 3;
+}
+
+message Answer {
+  string id = 1;
+  // running, succeeded or failed.
+  string state = 2;
+  // result: a JSON object, when succeeded.
+  string result = 3;
+  // error and error_code (a carrel error code), when failed.
+  string error = 4;
+  string error_code = 5;
 }
 
 message UsageRequest {

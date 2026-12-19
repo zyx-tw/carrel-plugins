@@ -26,18 +26,51 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 4
+const Revision = 5
 
 // Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
 // and monthly quota periods; revision 3 adds schedules and per-site
-// dimensions; revision 4 adds site-wide plugins and tenant object kinds.
+// dimensions; revision 4 adds site-wide plugins and tenant object kinds;
+// revision 5 adds machines an object owns, the guest channel and requests.
 // Revision 1 stays accepted while plugins in use declare it. The fields of
-// revisions 3 and 4 need no contract of their own: an agent that does not
+// revisions 3 to 5 need no contract of their own: an agent that does not
 // know them drops them.
-var Revisions = []uint32{1, 2, 3, 4}
+var Revisions = []uint32{1, 2, 3, 4, 5}
 
 // MaxScheduleHours bounds a schedule's interval_hours.
 const MaxScheduleHours = 720
+
+// Bounds of revision 5: machines an object owns and its guest channel.
+const (
+	// MaxMachines bounds ObjectKind.machines.
+	MaxMachines = 8
+	// MaxGuestSteps and MaxGuestPaths bound a guest channel.
+	MaxGuestSteps = 16
+	MaxGuestPaths = 8
+	// MaxStepArgs bounds a step's argv, and MaxStepArg one item of it, in
+	// bytes.
+	MaxStepArgs = 32
+	MaxStepArg  = 1 << 10
+	// MaxGuestPath bounds a declared path, in bytes.
+	MaxGuestPath = 256
+	// MaxOpenRequests bounds the requests of a run open at once, and
+	// MaxRequests all the requests of a run.
+	MaxOpenRequests = 8
+	MaxRequests     = 32
+	// MaxRequestArgs bounds a request's args, in bytes.
+	MaxRequestArgs = 64 << 10
+)
+
+// RequestKinds are the kinds of Request a plugin may make.
+var RequestKinds = []string{"machine_create", "machine_delete", "guest"}
+
+// RequestID is the form of a request's id.
+var RequestID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// CarrelGuestPaths are the guest directories Carrel keeps for itself. A
+// plugin may not declare one, or one inside one: a file there could change
+// what the guest runs.
+var CarrelGuestPaths = []string{"/etc/carrel", "/usr/local/lib/carrel", "/var/lib/carrel"}
 
 // Bounds on what a plugin may declare.
 const (
@@ -202,6 +235,9 @@ func checkKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
 			return msg
 		}
 	}
+	if msg := checkMachines(k); msg != "" {
+		return msg
+	}
 	dims := map[string]*pluginpb.QuotaDimension{}
 	for _, q := range d.GetQuota() {
 		dims[q.GetName()] = q
@@ -242,6 +278,66 @@ func checkTenantKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) strin
 		}
 	}
 	return ""
+}
+
+// checkMachines says what is wrong with the machines a kind owns and its
+// guest channel, or "".
+func checkMachines(k *pluginpb.ObjectKind) string {
+	g := k.GetGuest()
+	switch {
+	case k.GetMachines() > MaxMachines:
+		return fmt.Sprintf("machines must be 0 to %d", MaxMachines)
+	case k.GetMachines() > 0 && k.GetGone():
+		return "a gone kind owns no machine"
+	case g != nil && k.GetMachines() == 0:
+		return "a guest channel needs a kind that owns machines"
+	case g == nil:
+		return ""
+	case len(g.GetSteps()) > MaxGuestSteps || len(g.GetPaths()) > MaxGuestPaths:
+		return fmt.Sprintf("a guest channel has at most %d steps and %d paths", MaxGuestSteps, MaxGuestPaths)
+	}
+	seen := map[string]bool{}
+	for _, st := range g.GetSteps() {
+		if !Name.MatchString(st.GetName()) || seen[st.GetName()] {
+			return fmt.Sprintf("guest step %q must be a unique name of a-z, 0-9 and -", st.GetName())
+		}
+		seen[st.GetName()] = true
+		cmd := st.GetCommand()
+		if len(cmd) == 0 || len(cmd) > MaxStepArgs || !strings.HasPrefix(cmd[0], "/") {
+			return fmt.Sprintf("guest step %s: the command is 1 to %d items, starting with an absolute path", st.GetName(), MaxStepArgs)
+		}
+		for _, a := range cmd {
+			if len(a) > MaxStepArg || !utf8.ValidString(a) || strings.ContainsRune(a, 0) {
+				return fmt.Sprintf("guest step %s: each item of the command is text of at most %d bytes", st.GetName(), MaxStepArg)
+			}
+		}
+	}
+	for _, p := range g.GetPaths() {
+		if !GuestPath(p) {
+			return fmt.Sprintf("guest path %q must be an absolute, clean directory other than / and outside %s", p, strings.Join(CarrelGuestPaths, ", "))
+		}
+	}
+	return ""
+}
+
+// GuestPath says whether p may be a declared guest path: absolute, clean,
+// not / and not inside a directory Carrel keeps for itself.
+func GuestPath(p string) bool {
+	if len(p) > MaxGuestPath || !strings.HasPrefix(p, "/") || p == "/" || strings.HasSuffix(p, "/") ||
+		!utf8.ValidString(p) || strings.ContainsFunc(p, unicode.IsControl) {
+		return false
+	}
+	for _, part := range strings.Split(p[1:], "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	for _, c := range CarrelGuestPaths {
+		if p == c || strings.HasPrefix(p, c+"/") || strings.HasPrefix(c, p+"/") {
+			return false
+		}
+	}
+	return true
 }
 
 // tenantKind says whether name is a tenant kind of d.
