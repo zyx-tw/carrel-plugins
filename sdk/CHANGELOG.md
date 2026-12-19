@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.4.0...sdk/v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **sdk:** machines an object owns and the guest channel (revision 5) ([#18](https://github.com/zyx-tw/carrel-plugins/issues/18)) ([e615ea3](https://github.com/zyx-tw/carrel-plugins/commit/e615ea359b90e84f8f8a4129897f560af34cfd3e))
+
 ## [0.4.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.3.0...sdk/v0.4.0) (2026-12-19)
 
 
