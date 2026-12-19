@@ -30,7 +30,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | --- | --- | --- |
 | 1 | `Describe`, `Probe`, `StartOperation`, `GetOperation`, `Cancel` | v0.15.0 |
 | 2 | `ReportUsage`, monthly quota periods, dimension titles | v0.65.0 |
-| 3 | Schedules on object kinds, per-site quota dimensions | v0.85.0 |
+| 3 | Schedules on object kinds, per-site quota dimensions | v0.86.0 |
 
 ## Lifecycle
 
