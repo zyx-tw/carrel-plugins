@@ -16,7 +16,7 @@ go get github.com/zyx-tw/carrel-plugins/sdk@latest
 | `serve` | The socket that systemd passes, or a socket path for a test run, and the server on it |
 | `contract` | The revision, the limits and `Check`, which lists every rule a `Describe` breaks |
 | `durable` | Files that a power loss leaves whole: the place to keep runs by idempotency key |
-| `plugintest` | Helpers for a plugin's own Go tests: `Describe`, `UnknownKey`, `SameKey`, `OtherOperation`, `Restart` |
+| `plugintest` | Helpers for a plugin's own Go tests: `Describe`, `UnknownKey`, `SameKey`, `Restart` |
 | `cmd/carrel-plugin-check` | A program that unpacks an archive, starts the plugin and checks it as the registry does |
 
 ## Versions and compatibility

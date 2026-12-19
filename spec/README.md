@@ -8,7 +8,7 @@ that speaks the same revision.
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
 | Revision | 2 (revision 1 is still accepted) |
-| Manifest | `registry-item` v1, defined in [`../registry/schema/registry-item.json`](../registry/schema/registry-item.json) |
+| Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
 The words must, must not and may are rules. Carrel refuses what breaks a rule, and says why.
@@ -156,7 +156,7 @@ Carrel writes the systemd units. The plugin cannot change them.
 | Socket | `/run/carrel/plugins/<name>.sock`, passed as file descriptor 3 (`LISTEN_FDS=1`) |
 | User | A new user for each start, who can write only `$STATE_DIRECTORY` |
 | Settings | `/etc/carrel/plugins/<name>.env`, readable by root only, when the plugin has settings |
-| Network | None, the local Proxmox VE API only, or all, as the manifest says |
+| Network | None, or all when the manifest sets `network` |
 | Limits | 256 tasks, 512 MB of memory and one CPU, unless the site raises them |
 | After a crash | systemd starts it again after 5 seconds |
 
@@ -174,32 +174,24 @@ For a test run without a node, a plugin should also listen on a socket path give
 
 ## The manifest
 
-A registry describes each plugin with a manifest: what it is, where to download it and what it
-needs. An admin sees the manifest before an install, and Carrel installs exactly what it declares.
-[`registry-item.json`](../registry/schema/registry-item.json) is the schema.
+The registry describes each plugin in one entry of `registry.json`: what it is, where to download
+its newest version and what it needs. An admin sees the entry before an install, and Carrel installs
+exactly what it declares. [`registry.schema.json`](../registry/registry.schema.json) is the schema.
 
 | Field | Meaning |
 | --- | --- |
-| `name`, `type` | The plugin's name, as `Describe` reports it, and `"plugin"` |
-| `description`, `author`, `license`, `source` | What it does, who made it, its license and its source code |
-| `versions` | Every published version, newest first |
-
-Each version declares:
-
-| Field | Meaning |
-| --- | --- |
-| `version`, `contract` | What `Describe` reports for `version` and `contract` |
-| `carrel` | The Carrel versions it runs on, such as `>=0.73.0` |
-| `archive` | `url` (https) and `sha256` of the archive |
-| `tools` | The tools it adds, as `Describe` names them |
-| `network` | `none`, `pve` (the local Proxmox VE API only) or `all` |
+| `name` | The plugin's name, as `Describe` reports it |
+| `description` | What it lets people do, in one sentence |
+| `version` | The newest version, as `Describe` reports it |
+| `url`, `sha256` | Where to download its archive (https), and the archive's SHA-256 |
+| `network` | `true` when it needs the network, such as the Proxmox VE API |
 | `pve` | The Proxmox VE privileges it needs, each a `path` and its `privs` |
-| `settings` | What the admin provides at install: a storage, a URL, a secret |
-| `yanked` | Set with a reason when the version must not be installed any more |
+| `settings` | The names of the values the admin gives at install, such as `backup_storage` |
 
 Carrel makes the plugin's Proxmox VE token with exactly the `pve` privileges, on every node. A path
-may name a setting, such as `/storage/{backup_storage}`. Carrel refuses a manifest that asks for
-`VM.PowerMgmt`, any `Sys.Modify`, `Permissions.Modify`, `User.Modify` or `Realm.Allocate`, or any
+may name a setting, such as `/storage/{backup_storage}`. Carrel refuses an entry that asks for
+`VM.PowerMgmt`, `Sys.Modify`, `Permissions.Modify`, `User.Modify` or `Realm.Allocate`, or for any
 privilege on `/`.
 
-A published version never changes its `sha256`. Its `url` may move to a mirror with the same bytes.
+A version, once published, never changes its `sha256`. Its `url` may move to a mirror with the same
+bytes.

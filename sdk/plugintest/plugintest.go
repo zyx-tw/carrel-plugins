@@ -21,7 +21,6 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/zyx-tw/carrel-plugins/sdk/contract"
 	"github.com/zyx-tw/carrel-plugins/sdk/pluginpb"
@@ -80,22 +79,6 @@ func SameKey(t testing.TB, srv pluginpb.PluginServer, req *pluginpb.StartRequest
 		t.Errorf("a dry run must be done in its first answer: %v", first)
 	}
 	return first
-}
-
-// OtherOperation fails t unless a start of a known key for another operation
-// is refused. Carrel never sends one, so a plugin that accepts it would mix
-// two runs up after a lost answer.
-func OtherOperation(t testing.TB, srv pluginpb.PluginServer, req *pluginpb.StartRequest, other string) {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := srv.StartOperation(ctx, req); err != nil {
-		t.Fatalf("StartOperation: %v", err)
-	}
-	mixed := proto.Clone(req).(*pluginpb.StartRequest)
-	mixed.Operation = other
-	if op, err := srv.StartOperation(ctx, mixed); err == nil && op.GetState() != "failed" {
-		t.Errorf("a start of key %q for operation %s was accepted: %v", req.GetIdempotencyKey(), other, op)
-	}
 }
 
 // Restart starts req on one server, makes a second one with fresh (as a
