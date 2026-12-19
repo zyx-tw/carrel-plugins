@@ -50,9 +50,9 @@
     {
       "name": "hpc",
       "description": "Members run jobs on a GPU cluster with Slurm, and get the results in S3 storage.",
-      "version": "0.4.1",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/hpc-v0.4.1/hpc.tar.gz",
-      "sha256": "e11ad92a0eb24463617baaa7fec731aeaaf2d932037601767dd03efb340290c2",
+      "version": "0.5.0",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/hpc-v0.5.0/hpc.tar.gz",
+      "sha256": "ba22b0fd5b49e523fc91635ac16b1ec7f32ee595795b3fbf122e7652781e0566",
       "network": true,
       "env_file": true,
       "pve": [],
