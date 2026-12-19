@@ -989,7 +989,8 @@ type StartRequest struct {
 	// check, already made.
 	Caller string `protobuf:"bytes,7,opt,name=caller,proto3" json:"caller,omitempty"`
 	// calls (revision 5): carrel answers the requests in Operation.requests
-	// of this run. A plugin whose operation needs them must refuse a start
+	// of this run. Carrel sets it on an operation that changes an object of a
+	// kind with machines, and on no other. A plugin whose operation needs them must refuse a start
 	// without it, as INVALID_ARGUMENT: an agent built before the field drops
 	// it, and the requests would never be answered.
 	Calls         bool `protobuf:"varint,8,opt,name=calls,proto3" json:"calls,omitempty"`
@@ -1209,9 +1210,9 @@ type Operation struct {
 	// requests (revision 5): what the run asks carrel to do for it, with
 	// answers on the next GetRequest. Send each request in every answer until
 	// its answer is done; a request with an id carrel already took is the
-	// same request. Only an operation on an object, not a read, a list or a
-	// dry run, may ask, and only when StartRequest.calls was set. At most 8
-	// open at once and 32 in a run.
+	// same request. Only an operation that changes an object of a kind with
+	// machines may ask, not a read, a list or a dry run, and only when
+	// StartRequest.calls was set. At most 8 open at once and 32 in a run.
 	Requests      []*Request `protobuf:"bytes,11,rep,name=requests,proto3" json:"requests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

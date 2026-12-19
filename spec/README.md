@@ -176,8 +176,9 @@ A plugin asks in its answer and reads how it went on the next `GetOperation`:
 3. Carrel sends `GetRequest.answers`: `running`, then `succeeded` with a result or `failed` with an
    error and an error code.
 
-Only an object operation that changes something may ask: not a read, a list or a dry run. A run has
-at most 8 requests open at once and 32 in all.
+Only an operation that changes an object of a kind with `machines` may ask: not a read, a list or a
+dry run. Its `guest` requests may go to a machine any object of the plugin owns. A run has at most 8
+requests open at once and 32 in all.
 
 | Kind | Args | What Carrel does | Result |
 | --- | --- | --- | --- |
@@ -187,13 +188,16 @@ at most 8 requests open at once and 32 in all.
 
 A step runs as root, without a shell, with `input` as JSON on its standard input. A file goes only
 under a declared path. The guest reporter takes a step by its name from the file Carrel wrote at
-creation, never from the wire.
+creation, never from the wire. Only the run's time limit bounds a step that never answers, for
+example on a machine that is shut down. A guest answer is what the member's machine says: never
+charge or authorize on it.
 
 ### Who cleans up
 
 While its record exists, an object's machine cannot be deleted, frozen or renamed. When the record
 goes, because a delete succeeded or the create proved it made nothing, Carrel deletes each machine
-the object still owns. A failed delete keeps the record and its machines.
+the object still owns. A failed delete keeps the record and its machines. An admin who forgets a record with
+`plugin_record_delete` leaves its machines as ordinary machines of the tenant.
 
 Machines are VMs. A CT has no guest channel.
 
