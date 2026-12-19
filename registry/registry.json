@@ -4,9 +4,9 @@
     {
       "name": "snapshot",
       "description": "Members keep the state of a disk, and go back to it.",
-      "version": "0.4.1",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.1/snapshot.tar.gz",
-      "sha256": "5ede5ce748f3fa4485177b7b88e043709dd29c46031d706dbc66ab6f41020e56",
+      "version": "0.5.0",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.5.0/snapshot.tar.gz",
+      "sha256": "f23b50dab37048fe80c2fbc381eaab25fa51f96480b2a47692ae96e791375910",
       "network": true,
       "env_file": true,
       "pve": [{ "path": "/vms", "privs": ["VM.Audit", "VM.Snapshot", "VM.Snapshot.Rollback"] }],
@@ -15,9 +15,9 @@
     {
       "name": "backup",
       "description": "Members have daily backups of a machine, the newest 7 kept.",
-      "version": "0.3.1",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/backup-v0.3.1/backup.tar.gz",
-      "sha256": "d7b5122faa83ccfdd1cd0a5ca137f4458b411ff296c500fdff235e01fa17785e",
+      "version": "0.4.0",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/backup-v0.4.0/backup.tar.gz",
+      "sha256": "3b5cafb7ddef7dad0ac6fc4b35d423086cd3e3086b4b3a126d48b9ddf7934f17",
       "network": true,
       "env_file": true,
       "pve": [
