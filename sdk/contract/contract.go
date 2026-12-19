@@ -26,11 +26,17 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 2
+const Revision = 3
 
-// Revisions are the revisions an agent accepts: the current one and the one
-// before it. Revision 2 adds ReportUsage and monthly quota periods.
-var Revisions = []uint32{1, 2}
+// Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
+// and monthly quota periods; revision 3 adds schedules and per-site
+// dimensions. Revision 1 stays accepted while plugins in use declare it.
+// The fields of revision 3 need no contract of their own: an agent that
+// does not know them drops them.
+var Revisions = []uint32{1, 2, 3}
+
+// MaxScheduleHours bounds a schedule's interval_hours.
+const MaxScheduleHours = 720
 
 // Bounds on what a plugin may declare.
 const (
@@ -118,10 +124,20 @@ func Check(d *pluginpb.DescribeResponse) []error {
 			add("quota dimension %s: %s", q.GetName(), msg)
 		}
 	}
+	scheduled := 0
 	for _, k := range d.GetObjects() {
 		if msg := checkKind(d, k); msg != "" {
 			add("object kind %s: %s", k.GetName(), msg)
 		}
+		if k.GetSchedule() != nil {
+			scheduled++
+			if msg := checkSchedule(d, k); msg != "" {
+				add("object kind %s: schedule: %s", k.GetName(), msg)
+			}
+		}
+	}
+	if scheduled > 1 {
+		add("more than one object kind has a schedule")
 	}
 	seen := map[string]bool{}
 	for _, op := range d.GetOperations() {
@@ -195,6 +211,36 @@ func checkKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
 			return fmt.Sprintf("it charges per %q, not cpu, memory_mb or disk_gb", c.GetPer())
 		case q.GetMeasured() && (!k.GetDisk() || c.GetPer() != "disk_gb"):
 			return fmt.Sprintf("it charges the measured dimension %s other than per disk_gb of a disk", c.GetDimension())
+		}
+	}
+	return ""
+}
+
+// checkSchedule says what is wrong with the schedule of kind k, or "".
+// Carrel starts the operation itself, with the machine and the object's
+// name only, so it has to be a member's use of an object of k that needs
+// nothing more.
+func checkSchedule(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
+	sc := k.GetSchedule()
+	if sc.GetIntervalHours() < 1 || sc.GetIntervalHours() > MaxScheduleHours {
+		return fmt.Sprintf("interval_hours must be 1 to %d", MaxScheduleHours)
+	}
+	i := slices.IndexFunc(d.GetOperations(), func(op *pluginpb.OperationType) bool { return op.GetName() == sc.GetOperation() })
+	if i < 0 {
+		return fmt.Sprintf("operation %q is not one the plugin declares", sc.GetOperation())
+	}
+	op := d.GetOperations()[i]
+	if op.GetObjectKind() != k.GetName() || op.GetObjectEffect() != "use" || !op.GetMember() || op.GetConfirm() {
+		return fmt.Sprintf("operation %s must be a member operation that uses an object of kind %s, with no confirm", op.GetName(), k.GetName())
+	}
+	var raw map[string]any
+	if json.Unmarshal([]byte(op.GetParamsSchema()), &raw) != nil {
+		return ""
+	}
+	required, _ := raw["required"].([]any)
+	for _, r := range required {
+		if r != "machine" && r != op.GetObjectParam() {
+			return fmt.Sprintf("operation %s requires %v, which a scheduled run does not give", op.GetName(), r)
 		}
 	}
 	return ""

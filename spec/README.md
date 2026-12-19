@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 2 (revision 1 is still accepted) |
+| Revision | 3 (revisions 1 and 2 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -22,13 +22,15 @@ The protocol has 2 numbers.
 2. The revision counts additions inside a version: a new call, a new field, a new value. A plugin
    names its revision in `DescribeResponse.contract`.
 
-An agent accepts the current revision and the one before it. Carrel never asks a plugin for a call
-that its revision does not have.
+An agent accepts revisions 1 to the current one. Carrel never asks a plugin for a call that its
+revision does not have. A field a revision adds to `Describe` needs no newer `contract`: an agent
+that does not know the field drops it, so a plugin may set it and still declare an older revision.
 
 | Revision | Adds | First Carrel |
 | --- | --- | --- |
 | 1 | `Describe`, `Probe`, `StartOperation`, `GetOperation`, `Cancel` | v0.15.0 |
 | 2 | `ReportUsage`, monthly quota periods, dimension titles | v0.65.0 |
+| 3 | Schedules on object kinds, per-site quota dimensions | v0.85.0 |
 
 ## Lifecycle
 
@@ -99,10 +101,11 @@ it against the tenant's quota.
 
 | A plugin declares | With |
 | --- | --- |
-| A quota dimension | `name` (`a-z`, `0-9`, `_`), `default_limit`, `unit`, `title`, optionally `measured` or a `period` |
+| A quota dimension | `name` (`a-z`, `0-9`, `_`), `default_limit`, `unit`, `title`, optionally `measured` or a `period`, and `per_site` |
 | A kind of object | Its `charges`: an `amount` of a dimension, or that amount times the machine's `cpu`, `memory_mb` or `disk_gb` |
 | What an object blocks | `holds`: `freeze`, `migrate`, `backfill`, `delete` or `resize` of its machine |
 | Whether it takes node storage | `disk` |
+| An operation Carrel runs by itself | `schedule`: the `operation` and its `interval_hours` |
 
 An operation names its `object_kind`, its `object_effect` (`create`, `delete`, `use` or `list`) and
 in `object_param` the required string parameter that names the object.
@@ -114,6 +117,17 @@ in `object_param` the required string parameter that names the object.
 - A dry run has a reservation too, but no record. A plugin must not treat it as an object.
 - Carrel drops a record only with proof that there is no object: the first start was refused, a
   delete answered `not_found`, or the error details say `{"made_nothing": true}`.
+
+A dimension with `per_site` counts each site on its own, as `vcpu`, `memory_mb` and `disk_gb` do:
+an object counts on the site of its machine, and an admin may give a tenant a limit for one site.
+Without it, a dimension counts once per tenant, over every site.
+
+A kind with a `schedule` makes Carrel start the named operation on each ready object of the kind,
+once every `interval_hours` (1 to 720) on each machine, with the machine and the object's name as
+the only parameters. So the operation must be a member operation with `object_effect` `use`, no
+`confirm`, and no other required parameter. A run is an ordinary operation: Carrel skips a machine
+for now while it changes, while a run of the operation is queued or running on it, and while its
+node does not report the plugin. A plugin declares at most one kind with a schedule.
 
 With revision 2, `ReportUsage` replaces the first charge with what the object really used. Carrel
 asks every 5 minutes until the answer says `final`. `fields` holds at most 8 short facts for the

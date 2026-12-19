@@ -124,6 +124,11 @@ message QuotaDimension {
   // title: the dimension's name as people read it, such as "GPU hours"; at
   // most 40 characters of printable text. Empty shows the name.
   string title = 7;
+  // per_site (revision 3): the dimension counts each site on its own, as
+  // carrel's vcpu, memory_mb and disk_gb do. An object counts on the site of
+  // its machine, and an admin may set a tenant's limit for one site. Without
+  // it the dimension counts once per tenant, over every site.
+  bool per_site = 8;
 }
 
 // What one object charges: amount of a dimension the plugin declares, per
@@ -150,6 +155,27 @@ message ObjectKind {
   // gone: a record of this kind stands for a machine that has left the
   // cluster (a frozen machine), not for an object on a live one.
   bool gone = 5;
+  // schedule (revision 3): carrel starts an operation on the objects of
+  // this kind by itself, at a fixed interval. Unset: carrel never starts one.
+  Schedule schedule = 6;
+}
+
+// A Schedule makes carrel start an operation on every ready object of its
+// kind, once per interval_hours on each machine. A run is an ordinary
+// operation: it waits its turn for the machine like a member's call, takes
+// the machine and the object's name as its only parameters, and is skipped
+// for now while the machine changes, while a run of the same operation is
+// still queued or running on it, or while its node does not report the
+// plugin. carrel remembers when it last started the runs of a machine, so a
+// restart does not start them all again. A plugin declares at most one kind
+// with a schedule.
+message Schedule {
+  // operation: the name of one of the plugin's operations. It must be a
+  // member operation with this object_kind and object_effect use, and its
+  // schema must require no parameter but "machine" and its object_param.
+  string operation = 1;
+  // interval_hours: 1 to 720.
+  uint32 interval_hours = 2;
 }
 
 message DescribeResponse {

@@ -71,3 +71,61 @@ func TestCheckNamesEachBrokenRule(t *testing.T) {
 		})
 	}
 }
+
+// scheduled is good with a use operation Carrel runs every day on each tag,
+// and a dimension that counts per site.
+func scheduled() *pluginpb.DescribeResponse {
+	d := good()
+	d.Quota[0].PerSite = true
+	d.Operations = append(d.Operations, &pluginpb.OperationType{
+		Name: "touch", Member: true, ObjectKind: "tag", ObjectEffect: "use", ObjectParam: "tag",
+		ParamsSchema: `{"type":"object","properties":{"machine":{"type":"string"},"tag":{"type":"string"},"note":{"type":"string"}},"required":["machine","tag"]}`,
+	})
+	d.Objects[0].Schedule = &pluginpb.Schedule{Operation: "touch", IntervalHours: 24}
+	return d
+}
+
+func TestAScheduleBreaksNoRule(t *testing.T) {
+	if errs := Check(scheduled()); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	// The fields need no contract of their own: an agent that does not know
+	// them drops them, so an older revision may carry them.
+	d := scheduled()
+	d.Contract = 1
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check of contract 1: %v", errs)
+	}
+}
+
+func TestCheckNamesEachBrokenScheduleRule(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*pluginpb.DescribeResponse)
+		want   string
+	}{
+		{"no interval", func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 0 }, "interval_hours"},
+		{"too long", func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.IntervalHours = 721 }, "interval_hours"},
+		{"unknown operation", func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "poke" }, "not one the plugin declares"},
+		{"a create", func(d *pluginpb.DescribeResponse) { d.Objects[0].Schedule.Operation = "add" }, "uses an object"},
+		{"admin only", func(d *pluginpb.DescribeResponse) { d.Operations[1].Member = false }, "member operation"},
+		{"more required", func(d *pluginpb.DescribeResponse) {
+			d.Operations[1].ParamsSchema = `{"type":"object","properties":{"machine":{"type":"string"},"tag":{"type":"string"},"note":{"type":"string"}},"required":["machine","tag","note"]}`
+		}, "requires note"},
+		{"two kinds", func(d *pluginpb.DescribeResponse) {
+			d.Objects = append(d.Objects, &pluginpb.ObjectKind{Name: "label", Schedule: &pluginpb.Schedule{Operation: "touch", IntervalHours: 1}})
+		}, "more than one object kind has a schedule"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := scheduled()
+			c.change(d)
+			errs := Check(d)
+			for _, e := range errs {
+				if strings.Contains(e.Error(), c.want) {
+					return
+				}
+			}
+			t.Fatalf("Check: %v, want an error with %q", errs, c.want)
+		})
+	}
+}
