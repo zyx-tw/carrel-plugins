@@ -4,9 +4,9 @@
     {
       "name": "snapshot",
       "description": "Members keep the state of a disk, and go back to it.",
-      "version": "0.4.0",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.0/snapshot.tar.gz",
-      "sha256": "4c3b4f96b677bfb4e21031196636b6814d5bc47d112a0a9b09a9dcf264127c24",
+      "version": "0.4.1",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/snapshot-v0.4.1/snapshot.tar.gz",
+      "sha256": "5ede5ce748f3fa4485177b7b88e043709dd29c46031d706dbc66ab6f41020e56",
       "network": true,
       "env_file": true,
       "pve": [{ "path": "/vms", "privs": ["VM.Audit", "VM.Snapshot", "VM.Snapshot.Rollback"] }],
@@ -15,9 +15,9 @@
     {
       "name": "backup",
       "description": "Members have daily backups of a machine, the newest 7 kept.",
-      "version": "0.3.0",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/backup-v0.3.0/backup.tar.gz",
-      "sha256": "9193d1c94c9a008c6e7ee61a656222dbbc148c7995c79c4533f0aeebf3189212",
+      "version": "0.3.1",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/backup-v0.3.1/backup.tar.gz",
+      "sha256": "d7b5122faa83ccfdd1cd0a5ca137f4458b411ff296c500fdff235e01fa17785e",
       "network": true,
       "env_file": true,
       "pve": [
@@ -32,9 +32,9 @@
     {
       "name": "freeze",
       "description": "Members put a stopped machine away, so it uses no disk and no quota.",
-      "version": "0.5.0",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/freeze-v0.5.0/freeze.tar.gz",
-      "sha256": "82f578564fe7b7618cbd6d118f4e5d1e107cd02e9fed11b8f19e24da8d19d19f",
+      "version": "0.5.1",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/freeze-v0.5.1/freeze.tar.gz",
+      "sha256": "3734d3076850f7e455dc5d74f1f21461a494bcd7040b94c86edad880f4fbb3c3",
       "network": true,
       "env_file": true,
       "pve": [
