@@ -481,7 +481,7 @@ type ObjectKind struct {
 	Schedule *Schedule `protobuf:"bytes,6,opt,name=schedule,proto3" json:"schedule,omitempty"`
 	// tenant (revision 4): an object of this kind belongs to the caller's
 	// tenant, not to a machine. An operation on it need not require
-	// "machine"; without one it acts on the first site. Only a site_wide
+	// "machine"; carrel then picks the site it counts on. Only a site_wide
 	// plugin may declare such a kind, and the kind may not declare holds,
 	// disk, gone, a schedule or a charge per a machine fact. Its operations
 	// may not be stopped or rewind.
@@ -645,10 +645,10 @@ type DescribeResponse struct {
 	Objects    []*ObjectKind     `protobuf:"bytes,6,rep,name=objects,proto3" json:"objects,omitempty"`
 	// site_wide (revision 4): the plugin keeps one state for the whole site.
 	// carrel sends every call of the plugin on a site, operations and
-	// ReportUsage alike, to one node: the site's first configured node, its
-	// home node, whatever node a machine is on. While the home node does not
-	// report the plugin, a call waits and then fails; carrel never sends it to
-	// another node. A member operation of a site_wide plugin need not require
+	// ReportUsage alike, to one node of the site, the plugin's home node,
+	// whatever node a machine is on. While the home node does not report the
+	// plugin, a call waits and then fails; carrel never sends it to another
+	// node. A member operation of a site_wide plugin need not require
 	// "machine".
 	SiteWide      bool `protobuf:"varint,7,opt,name=site_wide,json=siteWide,proto3" json:"site_wide,omitempty"`
 	unknownFields protoimpl.UnknownFields
