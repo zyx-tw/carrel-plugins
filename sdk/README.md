@@ -30,7 +30,7 @@ SDK version.
 | --- | --- | --- | --- |
 | 0.1.x | `carrel.plugin.v1` | 2 | v0.65.0 and later |
 | 0.2.x | `carrel.plugin.v1` | 2 | v0.65.0 and later |
-| 0.3.x | `carrel.plugin.v1` | 3 | v0.85.0 and later |
+| 0.3.x | `carrel.plugin.v1` | 3 | v0.86.0 and later |
 
 Carrel's agents accept revisions 1 to the current one. When a new revision comes, the
 SDK that speaks it gets a new minor version, and the table above gets a row.
