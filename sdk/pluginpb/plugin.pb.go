@@ -485,7 +485,19 @@ type ObjectKind struct {
 	// plugin may declare such a kind, and the kind may not declare holds,
 	// disk, gone, a schedule or a charge per a machine fact. Its operations
 	// may not be stopped or rewind.
-	Tenant        bool `protobuf:"varint,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	Tenant bool `protobuf:"varint,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
+	// machines (revision 5): an object of this kind may own up to this many
+	// machines (1 to 8), which carrel creates for it when the plugin asks
+	// (Request kind machine_create). carrel creates each as machine_create
+	// does, in the caller's tenant and charged to its quota, and deletes each
+	// once the object's record is gone. While the record exists, the machine
+	// cannot be deleted, frozen or renamed. 0: the kind owns no machine.
+	Machines uint32 `protobuf:"varint,8,opt,name=machines,proto3" json:"machines,omitempty"`
+	// guest (revision 5): what the plugin may do inside a machine an object
+	// of this kind owns. carrel writes it into the guest when the machine is
+	// made; later the plugin can only name a step and write under a path. A
+	// kind with a guest channel must own machines.
+	Guest         *GuestChannel `protobuf:"bytes,9,opt,name=guest,proto3" json:"guest,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -569,6 +581,132 @@ func (x *ObjectKind) GetTenant() bool {
 	return false
 }
 
+func (x *ObjectKind) GetMachines() uint32 {
+	if x != nil {
+		return x.Machines
+	}
+	return 0
+}
+
+func (x *ObjectKind) GetGuest() *GuestChannel {
+	if x != nil {
+		return x.Guest
+	}
+	return nil
+}
+
+// What a plugin may do inside a machine its object owns (revision 5).
+type GuestChannel struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// steps: named commands, run as root in the guest with the request's
+	// input as JSON on stdin. At most 16.
+	Steps []*GuestStep `protobuf:"bytes,1,rep,name=steps,proto3" json:"steps,omitempty"`
+	// paths: absolute directories the plugin may write files under, such as
+	// /etc/myservice. At most 8; not /, and no "..".
+	Paths         []string `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuestChannel) Reset() {
+	*x = GuestChannel{}
+	mi := &file_plugin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuestChannel) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuestChannel) ProtoMessage() {}
+
+func (x *GuestChannel) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuestChannel.ProtoReflect.Descriptor instead.
+func (*GuestChannel) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *GuestChannel) GetSteps() []*GuestStep {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
+}
+
+func (x *GuestChannel) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+type GuestStep struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name: a-z, 0-9 and -, as an operation's name.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// command: the argv, run without a shell. 1 to 32 items, each at most
+	// 1 KiB; the first is an absolute path.
+	Command       []string `protobuf:"bytes,2,rep,name=command,proto3" json:"command,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GuestStep) Reset() {
+	*x = GuestStep{}
+	mi := &file_plugin_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GuestStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GuestStep) ProtoMessage() {}
+
+func (x *GuestStep) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GuestStep.ProtoReflect.Descriptor instead.
+func (*GuestStep) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *GuestStep) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GuestStep) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
 // A Schedule makes carrel start an operation on every ready object of its
 // kind, once per interval_hours on each machine. A run is an ordinary
 // operation: it waits its turn for the machine like a member's call, takes
@@ -592,7 +730,7 @@ type Schedule struct {
 
 func (x *Schedule) Reset() {
 	*x = Schedule{}
-	mi := &file_plugin_proto_msgTypes[5]
+	mi := &file_plugin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -604,7 +742,7 @@ func (x *Schedule) String() string {
 func (*Schedule) ProtoMessage() {}
 
 func (x *Schedule) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[5]
+	mi := &file_plugin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -617,7 +755,7 @@ func (x *Schedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Schedule.ProtoReflect.Descriptor instead.
 func (*Schedule) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{5}
+	return file_plugin_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Schedule) GetOperation() string {
@@ -657,7 +795,7 @@ type DescribeResponse struct {
 
 func (x *DescribeResponse) Reset() {
 	*x = DescribeResponse{}
-	mi := &file_plugin_proto_msgTypes[6]
+	mi := &file_plugin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +807,7 @@ func (x *DescribeResponse) String() string {
 func (*DescribeResponse) ProtoMessage() {}
 
 func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[6]
+	mi := &file_plugin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +820,7 @@ func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeResponse.ProtoReflect.Descriptor instead.
 func (*DescribeResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{6}
+	return file_plugin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DescribeResponse) GetName() string {
@@ -742,7 +880,7 @@ type ProbeRequest struct {
 
 func (x *ProbeRequest) Reset() {
 	*x = ProbeRequest{}
-	mi := &file_plugin_proto_msgTypes[7]
+	mi := &file_plugin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -754,7 +892,7 @@ func (x *ProbeRequest) String() string {
 func (*ProbeRequest) ProtoMessage() {}
 
 func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[7]
+	mi := &file_plugin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -767,7 +905,7 @@ func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeRequest.ProtoReflect.Descriptor instead.
 func (*ProbeRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{7}
+	return file_plugin_proto_rawDescGZIP(), []int{9}
 }
 
 type ProbeResponse struct {
@@ -780,7 +918,7 @@ type ProbeResponse struct {
 
 func (x *ProbeResponse) Reset() {
 	*x = ProbeResponse{}
-	mi := &file_plugin_proto_msgTypes[8]
+	mi := &file_plugin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -792,7 +930,7 @@ func (x *ProbeResponse) String() string {
 func (*ProbeResponse) ProtoMessage() {}
 
 func (x *ProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[8]
+	mi := &file_plugin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -805,7 +943,7 @@ func (x *ProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeResponse.ProtoReflect.Descriptor instead.
 func (*ProbeResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{8}
+	return file_plugin_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ProbeResponse) GetSupported() bool {
@@ -849,14 +987,20 @@ type StartRequest struct {
 	// starts it itself or the name has another shape. A plugin may name what
 	// it keeps for a member by it; who may act on a machine is carrel's
 	// check, already made.
-	Caller        string `protobuf:"bytes,7,opt,name=caller,proto3" json:"caller,omitempty"`
+	Caller string `protobuf:"bytes,7,opt,name=caller,proto3" json:"caller,omitempty"`
+	// calls (revision 5): carrel answers the requests in Operation.requests
+	// of this run. Carrel sets it on an operation that changes an object of a
+	// kind with machines, and on no other. A plugin whose operation needs them must refuse a start
+	// without it, as INVALID_ARGUMENT: an agent built before the field drops
+	// it, and the requests would never be answered.
+	Calls         bool `protobuf:"varint,8,opt,name=calls,proto3" json:"calls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartRequest) Reset() {
 	*x = StartRequest{}
-	mi := &file_plugin_proto_msgTypes[9]
+	mi := &file_plugin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -868,7 +1012,7 @@ func (x *StartRequest) String() string {
 func (*StartRequest) ProtoMessage() {}
 
 func (x *StartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[9]
+	mi := &file_plugin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -881,7 +1025,7 @@ func (x *StartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRequest.ProtoReflect.Descriptor instead.
 func (*StartRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{9}
+	return file_plugin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *StartRequest) GetIdempotencyKey() string {
@@ -933,16 +1077,26 @@ func (x *StartRequest) GetCaller() string {
 	return ""
 }
 
+func (x *StartRequest) GetCalls() bool {
+	if x != nil {
+		return x.Calls
+	}
+	return false
+}
+
 type GetRequest struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	IdempotencyKey string                 `protobuf:"bytes,1,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// answers (revision 5): how each request the run made so far went, by
+	// its id. A request with no answer yet has not been taken up.
+	Answers       []*Answer `protobuf:"bytes,2,rep,name=answers,proto3" json:"answers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetRequest) Reset() {
 	*x = GetRequest{}
-	mi := &file_plugin_proto_msgTypes[10]
+	mi := &file_plugin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -954,7 +1108,7 @@ func (x *GetRequest) String() string {
 func (*GetRequest) ProtoMessage() {}
 
 func (x *GetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[10]
+	mi := &file_plugin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -967,7 +1121,7 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
 func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{10}
+	return file_plugin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetRequest) GetIdempotencyKey() string {
@@ -975,6 +1129,13 @@ func (x *GetRequest) GetIdempotencyKey() string {
 		return x.IdempotencyKey
 	}
 	return ""
+}
+
+func (x *GetRequest) GetAnswers() []*Answer {
+	if x != nil {
+		return x.Answers
+	}
+	return nil
 }
 
 type CancelRequest struct {
@@ -986,7 +1147,7 @@ type CancelRequest struct {
 
 func (x *CancelRequest) Reset() {
 	*x = CancelRequest{}
-	mi := &file_plugin_proto_msgTypes[11]
+	mi := &file_plugin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1159,7 @@ func (x *CancelRequest) String() string {
 func (*CancelRequest) ProtoMessage() {}
 
 func (x *CancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[11]
+	mi := &file_plugin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1172,7 @@ func (x *CancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
 func (*CancelRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{11}
+	return file_plugin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CancelRequest) GetIdempotencyKey() string {
@@ -1045,14 +1206,21 @@ type Operation struct {
 	// "revise_request"}. Its keys are added to the error carrel returns. The key
 	// made_nothing: true on a failed create or delete says the plugin checked and
 	// changed nothing, so carrel drops the object record.
-	ErrorDetails  string `protobuf:"bytes,10,opt,name=error_details,json=errorDetails,proto3" json:"error_details,omitempty"`
+	ErrorDetails string `protobuf:"bytes,10,opt,name=error_details,json=errorDetails,proto3" json:"error_details,omitempty"`
+	// requests (revision 5): what the run asks carrel to do for it, with
+	// answers on the next GetRequest. Send each request in every answer until
+	// its answer is done; a request with an id carrel already took is the
+	// same request. Only an operation that changes an object of a kind with
+	// machines may ask, not a read, a list or a dry run, and only when
+	// StartRequest.calls was set. At most 8 open at once and 32 in a run.
+	Requests      []*Request `protobuf:"bytes,11,rep,name=requests,proto3" json:"requests,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Operation) Reset() {
 	*x = Operation{}
-	mi := &file_plugin_proto_msgTypes[12]
+	mi := &file_plugin_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1064,7 +1232,7 @@ func (x *Operation) String() string {
 func (*Operation) ProtoMessage() {}
 
 func (x *Operation) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[12]
+	mi := &file_plugin_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1077,7 +1245,7 @@ func (x *Operation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Operation.ProtoReflect.Descriptor instead.
 func (*Operation) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{12}
+	return file_plugin_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *Operation) GetIdempotencyKey() string {
@@ -1150,6 +1318,167 @@ func (x *Operation) GetErrorDetails() string {
 	return ""
 }
 
+func (x *Operation) GetRequests() []*Request {
+	if x != nil {
+		return x.Requests
+	}
+	return nil
+}
+
+// A kernel-mediated call (revision 5): the plugin asks, carrel checks and
+// does it.
+type Request struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id: unique within the run, 1 to 32 of a-z, 0-9 and -.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// kind: machine_create, machine_delete or guest.
+	//   machine_create: args {name, image, size, cpu, memory_mb, disk_gb,
+	//     swap_mb, packages}, as machine_create takes them. carrel creates a
+	//     VM owned by the operation's object, as the caller, and answers
+	//     {machine: {vmid, allocation_id, name, ip, node, state}}.
+	//   machine_delete: args {machine: vmid}, a machine this object owns.
+	//   guest: args {machine: vmid, step, input, files: [{path, content,
+	//     mode}]}, a machine an object of this plugin owns in the same tenant.
+	//     carrel writes the files, then runs the named step, and answers
+	//     {exit_code, output, report}: the end of its output and the JSON the
+	//     step left in /var/lib/carrel/plugin/report.json.
+	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	// args: a JSON object, at most 64 KiB.
+	Args          string `protobuf:"bytes,3,opt,name=args,proto3" json:"args,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Request) Reset() {
+	*x = Request{}
+	mi := &file_plugin_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Request) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Request) ProtoMessage() {}
+
+func (x *Request) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Request.ProtoReflect.Descriptor instead.
+func (*Request) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *Request) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Request) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *Request) GetArgs() string {
+	if x != nil {
+		return x.Args
+	}
+	return ""
+}
+
+type Answer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// running, succeeded or failed.
+	State string `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`
+	// result: a JSON object, when succeeded.
+	Result string `protobuf:"bytes,3,opt,name=result,proto3" json:"result,omitempty"`
+	// error and error_code (a carrel error code), when failed.
+	Error         string `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	ErrorCode     string `protobuf:"bytes,5,opt,name=error_code,json=errorCode,proto3" json:"error_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Answer) Reset() {
+	*x = Answer{}
+	mi := &file_plugin_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Answer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Answer) ProtoMessage() {}
+
+func (x *Answer) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Answer.ProtoReflect.Descriptor instead.
+func (*Answer) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Answer) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *Answer) GetState() string {
+	if x != nil {
+		return x.State
+	}
+	return ""
+}
+
+func (x *Answer) GetResult() string {
+	if x != nil {
+		return x.Result
+	}
+	return ""
+}
+
+func (x *Answer) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *Answer) GetErrorCode() string {
+	if x != nil {
+		return x.ErrorCode
+	}
+	return ""
+}
+
 type UsageRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Objects       []*UsageQuery          `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
@@ -1159,7 +1488,7 @@ type UsageRequest struct {
 
 func (x *UsageRequest) Reset() {
 	*x = UsageRequest{}
-	mi := &file_plugin_proto_msgTypes[13]
+	mi := &file_plugin_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1171,7 +1500,7 @@ func (x *UsageRequest) String() string {
 func (*UsageRequest) ProtoMessage() {}
 
 func (x *UsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[13]
+	mi := &file_plugin_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1184,7 +1513,7 @@ func (x *UsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageRequest.ProtoReflect.Descriptor instead.
 func (*UsageRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{13}
+	return file_plugin_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UsageRequest) GetObjects() []*UsageQuery {
@@ -1207,7 +1536,7 @@ type UsageQuery struct {
 
 func (x *UsageQuery) Reset() {
 	*x = UsageQuery{}
-	mi := &file_plugin_proto_msgTypes[14]
+	mi := &file_plugin_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1219,7 +1548,7 @@ func (x *UsageQuery) String() string {
 func (*UsageQuery) ProtoMessage() {}
 
 func (x *UsageQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[14]
+	mi := &file_plugin_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1232,7 +1561,7 @@ func (x *UsageQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageQuery.ProtoReflect.Descriptor instead.
 func (*UsageQuery) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{14}
+	return file_plugin_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UsageQuery) GetReservation() string {
@@ -1258,7 +1587,7 @@ type UsageResponse struct {
 
 func (x *UsageResponse) Reset() {
 	*x = UsageResponse{}
-	mi := &file_plugin_proto_msgTypes[15]
+	mi := &file_plugin_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1270,7 +1599,7 @@ func (x *UsageResponse) String() string {
 func (*UsageResponse) ProtoMessage() {}
 
 func (x *UsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[15]
+	mi := &file_plugin_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1283,7 +1612,7 @@ func (x *UsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageResponse.ProtoReflect.Descriptor instead.
 func (*UsageResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{15}
+	return file_plugin_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UsageResponse) GetObjects() []*ObjectUsage {
@@ -1321,7 +1650,7 @@ type ObjectUsage struct {
 
 func (x *ObjectUsage) Reset() {
 	*x = ObjectUsage{}
-	mi := &file_plugin_proto_msgTypes[16]
+	mi := &file_plugin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1333,7 +1662,7 @@ func (x *ObjectUsage) String() string {
 func (*ObjectUsage) ProtoMessage() {}
 
 func (x *ObjectUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[16]
+	mi := &file_plugin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1346,7 +1675,7 @@ func (x *ObjectUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectUsage.ProtoReflect.Descriptor instead.
 func (*ObjectUsage) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{16}
+	return file_plugin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ObjectUsage) GetReservation() string {
@@ -1432,7 +1761,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\x06Charge\x12\x1c\n" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
-	"\x03per\x18\x03 \x01(\tR\x03per\"\xe2\x01\n" +
+	"\x03per\x18\x03 \x01(\tR\x03per\"\xb4\x02\n" +
 	"\n" +
 	"ObjectKind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x122\n" +
@@ -1441,7 +1770,15 @@ const file_plugin_proto_rawDesc = "" +
 	"\x04disk\x18\x04 \x01(\bR\x04disk\x12\x12\n" +
 	"\x04gone\x18\x05 \x01(\bR\x04gone\x126\n" +
 	"\bschedule\x18\x06 \x01(\v2\x1a.carrel.plugin.v1.ScheduleR\bschedule\x12\x16\n" +
-	"\x06tenant\x18\a \x01(\bR\x06tenant\"O\n" +
+	"\x06tenant\x18\a \x01(\bR\x06tenant\x12\x1a\n" +
+	"\bmachines\x18\b \x01(\rR\bmachines\x124\n" +
+	"\x05guest\x18\t \x01(\v2\x1e.carrel.plugin.v1.GuestChannelR\x05guest\"W\n" +
+	"\fGuestChannel\x121\n" +
+	"\x05steps\x18\x01 \x03(\v2\x1b.carrel.plugin.v1.GuestStepR\x05steps\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\"9\n" +
+	"\tGuestStep\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\acommand\x18\x02 \x03(\tR\acommand\"O\n" +
 	"\bSchedule\x12\x1c\n" +
 	"\toperation\x18\x01 \x01(\tR\toperation\x12%\n" +
 	"\x0einterval_hours\x18\x02 \x01(\rR\rintervalHours\"\xaa\x02\n" +
@@ -1458,7 +1795,7 @@ const file_plugin_proto_rawDesc = "" +
 	"\fProbeRequest\"E\n" +
 	"\rProbeResponse\x12\x1c\n" +
 	"\tsupported\x18\x01 \x01(\bR\tsupported\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xda\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xf0\x01\n" +
 	"\fStartRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x1c\n" +
 	"\toperation\x18\x02 \x01(\tR\toperation\x12\x16\n" +
@@ -1466,12 +1803,14 @@ const file_plugin_proto_rawDesc = "" +
 	"\adry_run\x18\x04 \x01(\bR\x06dryRun\x12 \n" +
 	"\vreservation\x18\x05 \x01(\tR\vreservation\x12\x18\n" +
 	"\amachine\x18\x06 \x01(\tR\amachine\x12\x16\n" +
-	"\x06caller\x18\a \x01(\tR\x06caller\"5\n" +
+	"\x06caller\x18\a \x01(\tR\x06caller\x12\x14\n" +
+	"\x05calls\x18\b \x01(\bR\x05calls\"i\n" +
 	"\n" +
 	"GetRequest\x12'\n" +
-	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\"8\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x122\n" +
+	"\aanswers\x18\x02 \x03(\v2\x18.carrel.plugin.v1.AnswerR\aanswers\"8\n" +
 	"\rCancelRequest\x12'\n" +
-	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\"\x9a\x02\n" +
+	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\"\xd1\x02\n" +
 	"\tOperation\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12\x14\n" +
 	"\x05state\x18\x02 \x01(\tR\x05state\x12\x12\n" +
@@ -1484,7 +1823,19 @@ const file_plugin_proto_rawDesc = "" +
 	"\n" +
 	"error_code\x18\t \x01(\tR\terrorCode\x12#\n" +
 	"\rerror_details\x18\n" +
-	" \x01(\tR\ferrorDetails\"F\n" +
+	" \x01(\tR\ferrorDetails\x125\n" +
+	"\brequests\x18\v \x03(\v2\x19.carrel.plugin.v1.RequestR\brequests\"A\n" +
+	"\aRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
+	"\x04args\x18\x03 \x01(\tR\x04args\"{\n" +
+	"\x06Answer\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x16\n" +
+	"\x06result\x18\x03 \x01(\tR\x06result\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1d\n" +
+	"\n" +
+	"error_code\x18\x05 \x01(\tR\terrorCode\"F\n" +
 	"\fUsageRequest\x126\n" +
 	"\aobjects\x18\x01 \x03(\v2\x1c.carrel.plugin.v1.UsageQueryR\aobjects\"W\n" +
 	"\n" +
@@ -1526,55 +1877,63 @@ func file_plugin_proto_rawDescGZIP() []byte {
 	return file_plugin_proto_rawDescData
 }
 
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_plugin_proto_goTypes = []any{
 	(*DescribeRequest)(nil),  // 0: carrel.plugin.v1.DescribeRequest
 	(*OperationType)(nil),    // 1: carrel.plugin.v1.OperationType
 	(*QuotaDimension)(nil),   // 2: carrel.plugin.v1.QuotaDimension
 	(*Charge)(nil),           // 3: carrel.plugin.v1.Charge
 	(*ObjectKind)(nil),       // 4: carrel.plugin.v1.ObjectKind
-	(*Schedule)(nil),         // 5: carrel.plugin.v1.Schedule
-	(*DescribeResponse)(nil), // 6: carrel.plugin.v1.DescribeResponse
-	(*ProbeRequest)(nil),     // 7: carrel.plugin.v1.ProbeRequest
-	(*ProbeResponse)(nil),    // 8: carrel.plugin.v1.ProbeResponse
-	(*StartRequest)(nil),     // 9: carrel.plugin.v1.StartRequest
-	(*GetRequest)(nil),       // 10: carrel.plugin.v1.GetRequest
-	(*CancelRequest)(nil),    // 11: carrel.plugin.v1.CancelRequest
-	(*Operation)(nil),        // 12: carrel.plugin.v1.Operation
-	(*UsageRequest)(nil),     // 13: carrel.plugin.v1.UsageRequest
-	(*UsageQuery)(nil),       // 14: carrel.plugin.v1.UsageQuery
-	(*UsageResponse)(nil),    // 15: carrel.plugin.v1.UsageResponse
-	(*ObjectUsage)(nil),      // 16: carrel.plugin.v1.ObjectUsage
-	nil,                      // 17: carrel.plugin.v1.ObjectUsage.AmountEntry
-	nil,                      // 18: carrel.plugin.v1.ObjectUsage.FieldsEntry
+	(*GuestChannel)(nil),     // 5: carrel.plugin.v1.GuestChannel
+	(*GuestStep)(nil),        // 6: carrel.plugin.v1.GuestStep
+	(*Schedule)(nil),         // 7: carrel.plugin.v1.Schedule
+	(*DescribeResponse)(nil), // 8: carrel.plugin.v1.DescribeResponse
+	(*ProbeRequest)(nil),     // 9: carrel.plugin.v1.ProbeRequest
+	(*ProbeResponse)(nil),    // 10: carrel.plugin.v1.ProbeResponse
+	(*StartRequest)(nil),     // 11: carrel.plugin.v1.StartRequest
+	(*GetRequest)(nil),       // 12: carrel.plugin.v1.GetRequest
+	(*CancelRequest)(nil),    // 13: carrel.plugin.v1.CancelRequest
+	(*Operation)(nil),        // 14: carrel.plugin.v1.Operation
+	(*Request)(nil),          // 15: carrel.plugin.v1.Request
+	(*Answer)(nil),           // 16: carrel.plugin.v1.Answer
+	(*UsageRequest)(nil),     // 17: carrel.plugin.v1.UsageRequest
+	(*UsageQuery)(nil),       // 18: carrel.plugin.v1.UsageQuery
+	(*UsageResponse)(nil),    // 19: carrel.plugin.v1.UsageResponse
+	(*ObjectUsage)(nil),      // 20: carrel.plugin.v1.ObjectUsage
+	nil,                      // 21: carrel.plugin.v1.ObjectUsage.AmountEntry
+	nil,                      // 22: carrel.plugin.v1.ObjectUsage.FieldsEntry
 }
 var file_plugin_proto_depIdxs = []int32{
 	3,  // 0: carrel.plugin.v1.ObjectKind.charges:type_name -> carrel.plugin.v1.Charge
-	5,  // 1: carrel.plugin.v1.ObjectKind.schedule:type_name -> carrel.plugin.v1.Schedule
-	1,  // 2: carrel.plugin.v1.DescribeResponse.operations:type_name -> carrel.plugin.v1.OperationType
-	2,  // 3: carrel.plugin.v1.DescribeResponse.quota:type_name -> carrel.plugin.v1.QuotaDimension
-	4,  // 4: carrel.plugin.v1.DescribeResponse.objects:type_name -> carrel.plugin.v1.ObjectKind
-	14, // 5: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
-	16, // 6: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
-	17, // 7: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
-	18, // 8: carrel.plugin.v1.ObjectUsage.fields:type_name -> carrel.plugin.v1.ObjectUsage.FieldsEntry
-	0,  // 9: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
-	7,  // 10: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
-	9,  // 11: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
-	10, // 12: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
-	11, // 13: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
-	13, // 14: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
-	6,  // 15: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
-	8,  // 16: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
-	12, // 17: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
-	12, // 18: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
-	12, // 19: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
-	15, // 20: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
-	15, // [15:21] is the sub-list for method output_type
-	9,  // [9:15] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	7,  // 1: carrel.plugin.v1.ObjectKind.schedule:type_name -> carrel.plugin.v1.Schedule
+	5,  // 2: carrel.plugin.v1.ObjectKind.guest:type_name -> carrel.plugin.v1.GuestChannel
+	6,  // 3: carrel.plugin.v1.GuestChannel.steps:type_name -> carrel.plugin.v1.GuestStep
+	1,  // 4: carrel.plugin.v1.DescribeResponse.operations:type_name -> carrel.plugin.v1.OperationType
+	2,  // 5: carrel.plugin.v1.DescribeResponse.quota:type_name -> carrel.plugin.v1.QuotaDimension
+	4,  // 6: carrel.plugin.v1.DescribeResponse.objects:type_name -> carrel.plugin.v1.ObjectKind
+	16, // 7: carrel.plugin.v1.GetRequest.answers:type_name -> carrel.plugin.v1.Answer
+	15, // 8: carrel.plugin.v1.Operation.requests:type_name -> carrel.plugin.v1.Request
+	18, // 9: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
+	20, // 10: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
+	21, // 11: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
+	22, // 12: carrel.plugin.v1.ObjectUsage.fields:type_name -> carrel.plugin.v1.ObjectUsage.FieldsEntry
+	0,  // 13: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
+	9,  // 14: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
+	11, // 15: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
+	12, // 16: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
+	13, // 17: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
+	17, // 18: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
+	8,  // 19: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
+	10, // 20: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
+	14, // 21: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
+	14, // 22: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
+	14, // 23: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
+	19, // 24: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -1588,7 +1947,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

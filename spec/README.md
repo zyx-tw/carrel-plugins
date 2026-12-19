@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 4 (revisions 1 to 3 are still accepted) |
+| Revision | 5 (revisions 1 to 4 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -32,6 +32,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 2 | `ReportUsage`, monthly quota periods, dimension titles | v0.65.0 |
 | 3 | Schedules on object kinds, per-site quota dimensions | v0.86.0 |
 | 4 | Site-wide plugins, tenant object kinds | v0.86.0 |
+| 5 | Machines an object owns, the guest channel, requests | v0.87.0 |
 
 ## Lifecycle
 
@@ -151,6 +152,54 @@ state for the whole site there, and a machine that moves to another node keeps i
 
 While the home node does not report the plugin, a call waits and then fails with
 `retry_infrastructure`. Carrel never sends it to another node, which would split the state.
+
+## Machines and the guest channel
+
+Revision 5 lets an object own machines and act inside them. The plugin never gets a token or a
+network path to the control plane: it asks, and Carrel checks and does the work.
+
+An object kind declares:
+
+- `machines`, 1 to 8: how many machines one object may own.
+- `guest`: the `steps` the plugin may run in them, each a fixed argv, and the `paths` it may write
+  files under. Carrel writes both into the guest when it makes the machine. A path may not be `/`, hold
+  `..`, or be inside `/etc/carrel`, `/usr/local/lib/carrel` or `/var/lib/carrel`.
+
+### Requests
+
+A plugin asks in its answer and reads how it went on the next `GetOperation`:
+
+1. Carrel starts the run with `StartRequest.calls` set. A plugin that will ask must refuse a start
+   without it: an older agent drops the field and would never answer.
+2. The plugin puts each request in `Operation.requests`, with an `id` unique in the run. It sends it
+   again in every answer until the answer is done.
+3. Carrel sends `GetRequest.answers`: `running`, then `succeeded` with a result or `failed` with an
+   error and an error code.
+
+Only an operation that changes an object of a kind with `machines` may ask: not a read, a list or a
+dry run. Its `guest` requests may go to a machine any object of the plugin owns. A run has at most 8
+requests open at once and 32 in all.
+
+| Kind | Args | What Carrel does | Result |
+| --- | --- | --- | --- |
+| `machine_create` | `name`, and any of `image`, `size`, `cpu`, `memory_mb`, `disk_gb`, `swap_mb`, `packages` | Runs `machine_create` as the caller, in the caller's tenant, with the same admission and quota. The VM is the object's own | `machine`: `vmid`, `allocation_id`, `name`, `ip`, `node`, `state` |
+| `machine_delete` | `machine`, a VMID | Runs `machine_delete` on a machine this object owns | `{}` |
+| `guest` | `machine`, a VMID; `step`; `input`; `files`, each `path`, `content` and `mode` | Writes the files, then runs the step in a machine an object of this plugin owns in the same tenant | `exit_code`, `output` (its last 4 KiB) and `report`: the JSON the step left at `$CARREL_PLUGIN_REPORT` (`/var/lib/carrel/plugin/report.json`), at most 16 KiB |
+
+A step runs as root, without a shell, with `input` as JSON on its standard input. A file goes only
+under a declared path. The guest reporter takes a step by its name from the file Carrel wrote at
+creation, never from the wire. Only the run's time limit bounds a step that never answers, for
+example on a machine that is shut down. A guest answer is what the member's machine says: never
+charge or authorize on it.
+
+### Who cleans up
+
+While its record exists, an object's machine cannot be deleted, frozen or renamed. When the record
+goes, because a delete succeeded or the create proved it made nothing, Carrel deletes each machine
+the object still owns. A failed delete keeps the record and its machines. An admin who forgets a record with
+`plugin_record_delete` leaves its machines as ordinary machines of the tenant.
+
+Machines are VMs. A CT has no guest channel.
 
 ## Keys and state
 
