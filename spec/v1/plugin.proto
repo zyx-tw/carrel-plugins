@@ -1,0 +1,272 @@
+// The plugin contract. A plugin is a service on a unix socket
+// on each node; carrel-agent calls it and relays operations for the
+// control plane. Regenerate sdk/pluginpb with sdk/pluginpb/gen.sh.
+//
+// Installed by carrel, a plugin does not open its socket: systemd
+// passes the listening socket as fd 3 (LISTEN_FDS=1), and the plugin serves
+// this service on it. It runs as a dynamic user and keeps its state in
+// $STATE_DIRECTORY. See spec/README.md.
+syntax = "proto3";
+
+package carrel.plugin.v1;
+
+option go_package = "github.com/zyx-tw/carrel-plugins/sdk/pluginpb";
+
+service Plugin {
+  // Describe names the plugin, its version, the contract revision it was
+  // built against and the operations it offers.
+  rpc Describe(DescribeRequest) returns (DescribeResponse);
+  // Probe says whether this node can run the plugin, and why not.
+  rpc Probe(ProbeRequest) returns (ProbeResponse);
+  // StartOperation starts an operation once per idempotency key; the same
+  // key again returns the same operation, before any check of the request.
+  // A plugin keeps every operation it started across restarts. A start of
+  // a key carrel sent before that is refused (INVALID_ARGUMENT or
+  // FAILED_PRECONDITION) proves nothing of that key's run: a machine the
+  // run stopped stays fenced.
+  rpc StartOperation(StartRequest) returns (Operation);
+  // GetOperation reads an operation by its key. Ask again until done.
+  // NOT_FOUND: the plugin has no operation of the key, which carrel takes
+  // as a refused start above. A plugin that cannot read its state answers
+  // UNAVAILABLE.
+  rpc GetOperation(GetRequest) returns (Operation);
+  // Cancel stops an operation that is not done; a done one is returned as is.
+  rpc Cancel(CancelRequest) returns (Operation);
+  // ReportUsage (contract 2) says what objects use now, so carrel charges
+  // what they used instead of what their create asked for. carrel asks a
+  // plugin that declares contract 2 every few minutes, about the objects of
+  // its machines on this node, and about objects already deleted whose
+  // usage was not final. An object the plugin does not know is left out of
+  // the answer, and keeps its charge.
+  rpc ReportUsage(UsageRequest) returns (UsageResponse);
+}
+
+message DescribeRequest {}
+
+message OperationType {
+  string name = 1;
+  // JSON Schema of the parameters, a JSON object.
+  string params_schema = 2;
+  string description = 3;
+  // Who may call it. By default only an admin may. member lets a member
+  // call it on one of their own machines: the schema must then require a
+  // top-level "machine", which the control plane checks against the
+  // caller's tenant and hands to the plugin as the machine's VMID.
+  bool member = 4;
+  // read_only: the operation changes nothing, so it is listed on the
+  // read-only endpoint too.
+  bool read_only = 5;
+  // Hints for clients, as in MCP tool annotations: the operation may
+  // destroy data, or a repeat with the same arguments does nothing more.
+  bool destructive = 6;
+  bool idempotent = 7;
+  // A toolset of the tool contract the tool is also listed under, such as
+  // "machines"; it is always listed under "plugins".
+  string toolset = 8;
+  // dry_run: the plugin honours StartRequest.dry_run for this operation.
+  // Without it, carrel never sends a dry run to the plugin: a plugin built
+  // before the field would run the operation for real.
+  bool dry_run = 9;
+  // An operation on an object carrel keeps a record of: object_kind
+  // names one of DescribeResponse.objects, object_effect is create, delete,
+  // use or list, and object_param names the required string parameter that
+  // names the object (none for list, which is read_only and lists the
+  // machine's objects of the kind). The schema must also require a top-level "machine":
+  // an object belongs to one machine. carrel charges the tenant's quota and
+  // reserves the record before the start, and sends its id as
+  // StartRequest.reservation.
+  string object_kind = 10;
+  string object_effect = 11;
+  string object_param = 12;
+  // stopped: the machine must be stopped while the operation runs.
+  // carrel refuses a paused guest, shuts a running one down gracefully
+  // before the start and, once the run has ended, starts it again and waits
+  // until it is ready. StartRequest.machine says power_state "stopped"; a
+  // plugin must refuse a start of such an operation that does not, as an
+  // agent built before the field sends none.
+  bool stopped = 13;
+  // rewinds: the operation may bring the machine's disk back to an earlier
+  // state, as a snapshot rollback does. carrel then treats the guest's
+  // access files as unknown and waits for a report from a new boot.
+  bool rewinds = 14;
+  // confirm: an operation on an object takes a required string parameter
+  // "confirm" that must repeat the object's name. carrel checks it before
+  // anything changes, as a core rollback does.
+  bool confirm = 15;
+  // How a result that lists things reads as a table: output_list is
+  // the key of the list in the result, output_columns the fields of a row in
+  // the order to show them. The command line and the pages use them.
+  string output_list = 16;
+  repeated string output_columns = 17;
+}
+
+// A quota dimension the plugin's objects are charged to. Tenants' quota
+// holds it as any other; an admin sets it with quota_update.
+message QuotaDimension {
+  // a-z, 0-9 and _, and not a dimension carrel counts itself.
+  string name = 1;
+  // The limit of a tenant whose quota does not set it.
+  double default_limit = 2;
+  string unit = 3;
+  // measured: once the nodes have sampled the tenant's storage, the
+  // dimension counts what the tenant's disk objects hold on it, not what
+  // they were charged. A create then adds nothing yet, and a tenant already
+  // over the limit gets no more.
+  bool measured = 4;
+  // period (contract 2): "" or "month". A periodic dimension counts what the
+  // tenant's objects were charged in the current period, deleted ones too,
+  // and starts again from zero when a new period begins. An object counts in
+  // the period its create was admitted in.
+  string period = 5;
+  // period_time_zone: the IANA zone a period starts in at midnight, such as
+  // Asia/Taipei. Empty means UTC.
+  string period_time_zone = 6;
+  // title: the dimension's name as people read it, such as "GPU hours"; at
+  // most 40 characters of printable text. Empty shows the name.
+  string title = 7;
+}
+
+// What one object charges: amount of a dimension the plugin declares, per
+// object, or times a fact of the object's machine (per is cpu, memory_mb or
+// disk_gb).
+message Charge {
+  string dimension = 1;
+  double amount = 2;
+  string per = 3;
+}
+
+// A kind of object an operation can create. carrel keeps a record of each
+// object, charges it to the tenant and refuses the actions in holds while
+// the object's machine has one.
+message ObjectKind {
+  string name = 1;
+  repeated Charge charges = 2;
+  // holds: any of freeze, migrate (also drain), backfill and delete. A kind
+  // without delete dies with its machine: machine_delete forgets it.
+  repeated string holds = 3;
+  // disk: an object may hold up to its machine's disk on the node's
+  // storage, as a disk snapshot does; admission checks the node for it.
+  bool disk = 4;
+  // gone: a record of this kind stands for a machine that has left the
+  // cluster (a frozen machine), not for an object on a live one.
+  bool gone = 5;
+}
+
+message DescribeResponse {
+  string name = 1;
+  string version = 2;
+  // The contract revision the plugin was built against.
+  uint32 contract = 3;
+  repeated OperationType operations = 4;
+  repeated QuotaDimension quota = 5;
+  repeated ObjectKind objects = 6;
+}
+
+message ProbeRequest {}
+
+message ProbeResponse {
+  bool supported = 1;
+  string reason = 2;
+}
+
+message StartRequest {
+  string idempotency_key = 1;
+  string operation = 2;
+  // JSON object, valid against the operation's params_schema.
+  string params = 3;
+  // dry_run: report what the operation would do and change nothing. A
+  // dry run, and any start of a read_only operation, must answer done in
+  // its first reply; carrel does not ask after its key again.
+  bool dry_run = 4;
+  // reservation: the id of the record carrel holds for an operation with an
+  // object_kind. A plugin must refuse such a start without one, as
+  // INVALID_ARGUMENT: an agent built before the field drops it, and carrel
+  // would then not have counted the object. A dry run carries the id the
+  // record would get, but carrel holds no record for it: a plugin must not
+  // read it as an object that exists.
+  string reservation = 5;
+  // machine: JSON facts of the machine the operation acts on, for an
+  // operation whose schema requires "machine": vmid, kind ("vm" or "ct"),
+  // node, cpu, memory_mb, disk_gb, power_state and configuration, a digest
+  // of what a disk rewind must find unchanged (resources, NICs and ISO).
+  string machine = 6;
+  // caller: the username of the member who started the operation, as the
+  // site's login gives it (a-z, 0-9, ".", "_" and "-"). Empty when carrel
+  // starts it itself or the name has another shape. A plugin may name what
+  // it keeps for a member by it; who may act on a machine is carrel's
+  // check, already made.
+  string caller = 7;
+}
+
+message GetRequest {
+  string idempotency_key = 1;
+}
+
+message CancelRequest {
+  string idempotency_key = 1;
+}
+
+message Operation {
+  string idempotency_key = 1;
+  // running, succeeded, failed or cancelled.
+  string state = 2;
+  bool done = 3;
+  // 0 to 100.
+  uint32 progress = 4;
+  // JSON object, set when succeeded.
+  string result = 5;
+  string error = 6;
+  // The backend's own handle, such as a Proxmox UPID.
+  string task = 7;
+  // What the operation is doing now, for people.
+  string message = 8;
+  // When failed: a carrel error code the caller acts on, one of invalid,
+  // conflict, not_found, quota_exceeded, capacity_exhausted or unsupported,
+  // with error as its message. Any other code, or none, fails the call as
+  // plugin_failed.
+  string error_code = 9;
+  // When failed: a JSON object of further facts, such as {"recovery":
+  // "revise_request"}. Its keys are added to the error carrel returns. The key
+  // made_nothing: true on a failed create or delete says the plugin checked and
+  // changed nothing, so carrel drops the object record.
+  string error_details = 10;
+}
+
+message UsageRequest {
+  repeated UsageQuery objects = 1;
+}
+
+// One object carrel asks about: the reservation the create carried and the
+// idempotency key of that create, which together name one object even when
+// a later create reuses the name.
+message UsageQuery {
+  string reservation = 1;
+  string idempotency_key = 2;
+}
+
+message UsageResponse {
+  repeated ObjectUsage objects = 1;
+}
+
+message ObjectUsage {
+  string reservation = 1;
+  string idempotency_key = 2;
+  // amount: what the object counts now per dimension its kind charges, in
+  // the dimension's unit. It replaces the charge of the create: less refunds
+  // the tenant, more charges the rest. A dimension left out keeps its charge.
+  map<string, double> amount = 3;
+  // final: the object will use no more; carrel stops asking about it.
+  bool final = 4;
+  // outcome, with final: how the object's work ended, succeeded, failed or
+  // cancelled, as a job's does. carrel writes a plugin.object.final event to
+  // the tenant when an object first reports final, and puts outcome in it.
+  // Empty is fine for an object that has no work to end.
+  string outcome = 5;
+  // fields: at most 8 short facts for the object's owner to read, such as a
+  // job's status or where its results are. Keys are lower snake case, at most
+  // 32 characters; values are text of at most 200 bytes. carrel keeps the
+  // last ones it was sent and shows them with the object, so never put a
+  // credential or a signed URL here. A report whose fields break these rules
+  // keeps its amount and drops the fields.
+  map<string, string> fields = 6;
+}
