@@ -43,6 +43,7 @@ The check prints the plugin's name, version and tools, and an empty `problems` l
 
 1. Implement `pluginpb.PluginServer`: `Describe`, `Probe` and the operations.
    [`examples/notes`](examples/notes) is a whole plugin in 2 files.
+   [`examples/hello`](examples/hello) owns a VM and runs a step inside it (revision 5).
 2. Serve it with `serve.Listener` and `serve.Serve`.
 3. Test it with `plugintest.Describe`, `plugintest.SameKey` and `plugintest.Restart`.
 4. Build one Linux amd64 program named `plugin`, and pack it alone in a `.tar.gz`.

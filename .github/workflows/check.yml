@@ -36,15 +36,18 @@ jobs:
 
   examples:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        example: [notes, hello]
     defaults:
       run:
-        working-directory: examples/notes
+        working-directory: examples/${{ matrix.example }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v6
         with:
           go-version: "1.27.1"
-          cache-dependency-path: examples/notes/go.sum
+          cache-dependency-path: examples/${{ matrix.example }}/go.sum
       - name: Format
         run: test -z "$(gofmt -l .)"
       - name: Vet
@@ -54,8 +57,8 @@ jobs:
       - name: The archive passes carrel-plugin-check
         run: |
           CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=0.1.0" -o "$RUNNER_TEMP/plugin" .
-          tar -czf "$RUNNER_TEMP/notes.tar.gz" -C "$RUNNER_TEMP" plugin
-          cd ../../sdk && go run ./cmd/carrel-plugin-check -archive "$RUNNER_TEMP/notes.tar.gz" -name notes -version 0.1.0
+          tar -czf "$RUNNER_TEMP/${{ matrix.example }}.tar.gz" -C "$RUNNER_TEMP" plugin
+          cd ../../sdk && go run ./cmd/carrel-plugin-check -archive "$RUNNER_TEMP/${{ matrix.example }}.tar.gz" -name ${{ matrix.example }} -version 0.1.0
 
   registry:
     runs-on: ubuntu-latest
