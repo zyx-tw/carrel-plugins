@@ -51,7 +51,9 @@ message OperationType {
   // Who may call it. By default only an admin may. member lets a member
   // call it on one of their own machines: the schema must then require a
   // top-level "machine", which the control plane checks against the
-  // caller's tenant and hands to the plugin as the machine's VMID.
+  // caller's tenant and hands to the plugin as the machine's VMID. A
+  // site_wide plugin's member operation may leave "machine" out or
+  // optional: it then acts in the caller's tenant.
   bool member = 4;
   // read_only: the operation changes nothing, so it is listed on the
   // read-only endpoint too.
@@ -72,7 +74,7 @@ message OperationType {
   // use or list, and object_param names the required string parameter that
   // names the object (none for list, which is read_only and lists the
   // machine's objects of the kind). The schema must also require a top-level "machine":
-  // an object belongs to one machine. carrel charges the tenant's quota and
+  // an object belongs to one machine, unless its kind is a tenant kind. carrel charges the tenant's quota and
   // reserves the record before the start, and sends its id as
   // StartRequest.reservation.
   string object_kind = 10;
@@ -158,6 +160,13 @@ message ObjectKind {
   // schedule (revision 3): carrel starts an operation on the objects of
   // this kind by itself, at a fixed interval. Unset: carrel never starts one.
   Schedule schedule = 6;
+  // tenant (revision 4): an object of this kind belongs to the caller's
+  // tenant, not to a machine. An operation on it need not require
+  // "machine"; carrel then picks the site it counts on. Only a site_wide
+  // plugin may declare such a kind, and the kind may not declare holds,
+  // disk, gone, a schedule or a charge per a machine fact. Its operations
+  // may not be stopped or rewind.
+  bool tenant = 7;
 }
 
 // A Schedule makes carrel start an operation on every ready object of its
@@ -186,6 +195,14 @@ message DescribeResponse {
   repeated OperationType operations = 4;
   repeated QuotaDimension quota = 5;
   repeated ObjectKind objects = 6;
+  // site_wide (revision 4): the plugin keeps one state for the whole site.
+  // carrel sends every call of the plugin on a site, operations and
+  // ReportUsage alike, to one node of the site, the plugin's home node,
+  // whatever node a machine is on. While the home node does not report the
+  // plugin, a call waits and then fails; carrel never sends it to another
+  // node. A member operation of a site_wide plugin need not require
+  // "machine".
+  bool site_wide = 7;
 }
 
 message ProbeRequest {}
