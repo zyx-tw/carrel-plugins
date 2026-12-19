@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 5 (revisions 1 to 4 are still accepted) |
+| Revision | 6 (revisions 1 to 5 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -33,6 +33,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 3 | Schedules on object kinds, per-site quota dimensions | v0.86.0 |
 | 4 | Site-wide plugins, tenant object kinds | v0.86.0 |
 | 5 | Machines an object owns, the guest channel, requests | v0.87.0 |
+| 6 | Charges by a parameter, schedules on tenant kinds, `StartRequest.tenant`, requests of site-wide plugins, database machines and connections | v0.88.0 |
 
 ## Lifecycle
 
@@ -104,7 +105,7 @@ it against the tenant's quota.
 | A plugin declares | With |
 | --- | --- |
 | A quota dimension | `name` (`a-z`, `0-9`, `_`), `default_limit`, `unit`, `title`, optionally `measured` or a `period`, and `per_site` |
-| A kind of object | Its `charges`: an `amount` of a dimension, or that amount times the machine's `cpu`, `memory_mb` or `disk_gb` |
+| A kind of object | Its `charges`: an `amount` of a dimension, or that amount times the machine's `cpu`, `memory_mb` or `disk_gb`, or (revision 6) times an integer parameter of the call named in `param` |
 | What an object blocks | `holds`: `freeze`, `migrate`, `backfill`, `delete` or `resize` of its machine |
 | Whether it takes node storage | `disk` |
 | An operation Carrel runs by itself | `schedule`: the `operation` and its `interval_hours` |
@@ -132,6 +133,11 @@ the only parameters. So the operation must be a member operation with `object_ef
 for now while it changes, while a run of the operation is queued or running on it, and while its
 node does not report the plugin. A plugin declares at most one kind with a schedule.
 
+A charge with `param` (revision 6) costs its `amount` times the value of that integer parameter, such
+as the size a member asks for. It has no `per`. The create charges the value it was called with. A
+`use` operation that passes the parameter again charges the difference, and Carrel refuses it when
+the difference is over the limit.
+
 With revision 2, `ReportUsage` replaces the first charge with what the object really used. Carrel
 asks every 5 minutes until the answer says `final`. `fields` holds at most 8 short facts for the
 owner. They must never hold a secret.
@@ -139,8 +145,10 @@ owner. They must never hold a secret.
 A kind with `tenant` holds objects that belong to the caller's tenant, not to a machine, such as a
 member's storage in an outside system. Its operations need not take `machine`. With one, the object
 counts on the machine's site; without one, on a site Carrel picks. Only a `site_wide` plugin may
-declare such a kind, and the kind declares no `holds`, no `disk`, no `gone`, no `schedule` and no
-charge `per` a machine fact. Its operations may not be `stopped` or `rewinds`.
+declare such a kind, and the kind declares no `holds`, no `disk`, no `gone` and no charge `per` a
+machine fact. Its operations may not be `stopped` or `rewinds`. Revision 6 lets it have a `schedule`:
+Carrel runs the operation once every `interval_hours` on each object, with the object's name as its
+only parameter.
 
 ## Site-wide state
 
@@ -180,17 +188,40 @@ Only an operation that changes an object of a kind with `machines` may ask: not 
 dry run. Its `guest` requests may go to a machine any object of the plugin owns. A run has at most 8
 requests open at once and 32 in all.
 
+Revision 6 lets a `site_wide` plugin ask from an operation that changes an object of any kind, and
+send `guest` to a machine any object of the plugin owns in any tenant. So one host that an admin's
+object owns can serve every tenant's objects. `StartRequest.tenant` names the caller's tenant as `t`
+and its number, such as `t12`: a plugin may start the names it keeps for a tenant with it.
+
 | Kind | Args | What Carrel does | Result |
 | --- | --- | --- | --- |
-| `machine_create` | `name`, and any of `image`, `size`, `cpu`, `memory_mb`, `disk_gb`, `swap_mb`, `packages` | Runs `machine_create` as the caller, in the caller's tenant, with the same admission and quota. The VM is the object's own | `machine`: `vmid`, `allocation_id`, `name`, `ip`, `node`, `state` |
+| `machine_create` | `name`, and any of `image`, `size`, `cpu`, `memory_mb`, `disk_gb`, `swap_mb`, `packages`, and (revision 6) `database` | Runs `machine_create` as the caller, in the caller's tenant, with the same admission and quota. The VM is the object's own | `machine`: `vmid`, `allocation_id`, `name`, `ip`, `node`, `state` |
 | `machine_delete` | `machine`, a VMID | Runs `machine_delete` on a machine this object owns | `{}` |
 | `guest` | `machine`, a VMID; `step`; `input`; `files`, each `path`, `content` and `mode` | Writes the files, then runs the step in a machine an object of this plugin owns in the same tenant | `exit_code`, `output` (its last 4 KiB) and `report`: the JSON the step left at `$CARREL_PLUGIN_REPORT` (`/var/lib/carrel/plugin/report.json`), at most 16 KiB |
+| `connection` (revision 6) | `client`: `{"machine": name}` or `{"app": name}` of the caller's tenant; `server`, the VMID of a database machine an object of this plugin owns; `port`; `role`; `revoke` | Lets the client connect to the server's port as the role, or with `revoke` takes that back. See below | `client`: `name`, `vmid`, `allocation_id`, `ip`; `server`: `name`, `ip`; `file` |
 
 A step runs as root, without a shell, with `input` as JSON on its standard input. A file goes only
 under a declared path. The guest reporter takes a step by its name from the file Carrel wrote at
 creation, never from the wire. Only the run's time limit bounds a step that never answers, for
 example on a machine that is shut down. A guest answer is what the member's machine says: never
 charge or authorize on it.
+
+### Connections
+
+A `connection` lets a member's machine reach a database that the plugin keeps for the member, without
+the plugin ever holding a secret. The role is 1 to 32 of `a-z`, `0-9` and `_`, and must start with
+`StartRequest.tenant` and `_`, so no tenant can reach another's role. Carrel:
+
+1. Opens the server's port to the caller's tenant.
+2. Writes the rule on the server that lets the role in from the client's address with a certificate,
+   as for any grant of a database machine.
+3. Gives the client machine a certificate for the role, signed by the site's database CA, and the file
+   `~/database-<server name>-<role>.env` with `DATABASE_URL`. The private key never leaves the client.
+4. For an `app` client, gives the app that `DATABASE_URL` and restarts it once the file is there.
+
+The plugin makes the role on the server itself, with a `guest` step. A connection belongs to the
+operation's object: it goes when the object's record goes or the client machine is deleted, and the
+port closes with the tenant's last connection to the server.
 
 ### Who cleans up
 

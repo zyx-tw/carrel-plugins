@@ -26,16 +26,18 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 5
+const Revision = 6
 
 // Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
 // and monthly quota periods; revision 3 adds schedules and per-site
 // dimensions; revision 4 adds site-wide plugins and tenant object kinds;
-// revision 5 adds machines an object owns, the guest channel and requests.
-// Revision 1 stays accepted while plugins in use declare it. The fields of
-// revisions 3 to 5 need no contract of their own: an agent that does not
-// know them drops them.
-var Revisions = []uint32{1, 2, 3, 4, 5}
+// revision 5 adds machines an object owns, the guest channel and requests;
+// revision 6 adds charges by a parameter, schedules on tenant kinds, the
+// caller's tenant, requests of site-wide plugins, database machines and
+// connections. Revision 1 stays accepted while plugins in use declare it.
+// The fields of revisions 3 to 6 need no contract of their own: an agent
+// that does not know them drops them.
+var Revisions = []uint32{1, 2, 3, 4, 5, 6}
 
 // MaxScheduleHours bounds a schedule's interval_hours.
 const MaxScheduleHours = 720
@@ -62,7 +64,14 @@ const (
 )
 
 // RequestKinds are the kinds of Request a plugin may make.
-var RequestKinds = []string{"machine_create", "machine_delete", "guest"}
+var RequestKinds = []string{"machine_create", "machine_delete", "guest", "connection"}
+
+// Role is the form of a connection request's role, before Carrel checks
+// that it starts with the caller's tenant and "_".
+var Role = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+
+// Param is the form of the parameter a charge is counted by.
+var Param = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
 
 // RequestID is the form of a request's id.
 var RequestID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -249,6 +258,10 @@ func checkKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string {
 			return fmt.Sprintf("it charges %s, which the plugin does not declare", c.GetDimension())
 		case !finite(c.GetAmount()):
 			return fmt.Sprintf("it charges %s an amount that is not finite and 0 or more", c.GetDimension())
+		case c.GetParam() != "" && (c.GetPer() != "" || !Param.MatchString(c.GetParam())):
+			return fmt.Sprintf("it charges %s by param %q, which must be 1 to 32 of a-z, 0-9 and _, and not with per", c.GetDimension(), c.GetParam())
+		case c.GetParam() != "" && q.GetMeasured():
+			return fmt.Sprintf("it charges the measured dimension %s by a parameter", c.GetDimension())
 		case !slices.Contains(Per, c.GetPer()):
 			return fmt.Sprintf("it charges per %q, not cpu, memory_mb or disk_gb", c.GetPer())
 		case q.GetMeasured() && (!k.GetDisk() || c.GetPer() != "disk_gb"):
@@ -269,8 +282,6 @@ func checkTenantKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) strin
 		return "a tenant kind holds no machine, so it declares no holds"
 	case k.GetDisk() || k.GetGone():
 		return "a tenant kind is neither disk nor gone"
-	case k.GetSchedule() != nil:
-		return "a tenant kind has no schedule"
 	}
 	for _, c := range k.GetCharges() {
 		if c.GetPer() != "" {
@@ -368,7 +379,7 @@ func checkSchedule(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) string 
 	}
 	required, _ := raw["required"].([]any)
 	for _, r := range required {
-		if r != "machine" && r != op.GetObjectParam() {
+		if (r != "machine" || k.GetTenant()) && r != op.GetObjectParam() {
 			return fmt.Sprintf("operation %s requires %v, which a scheduled run does not give", op.GetName(), r)
 		}
 	}
@@ -385,6 +396,21 @@ type schemaOf struct {
 func (s schemaOf) requires(name string) bool {
 	_, ok := s.props[name]
 	return ok && slices.Contains(s.required, any(name))
+}
+
+func (s schemaOf) requiredInteger(name string) bool {
+	p, _ := s.props[name].(map[string]any)
+	return p != nil && p["type"] == "integer" && s.requires(name)
+}
+
+// kindCharges are the charges of the kind of d named name.
+func kindCharges(d *pluginpb.DescribeResponse, name string) []*pluginpb.Charge {
+	for _, k := range d.GetObjects() {
+		if k.GetName() == name {
+			return k.GetCharges()
+		}
+	}
+	return nil
 }
 
 func (s schemaOf) requiredString(name string) bool {
@@ -459,6 +485,13 @@ func checkObject(d *pluginpb.DescribeResponse, op *pluginpb.OperationType, s sch
 		}
 	} else if op.GetObjectParam() == "machine" || !s.requiredString(op.GetObjectParam()) {
 		out = append(out, fmt.Sprintf("object_param %q must be a required string parameter other than machine", op.GetObjectParam()))
+	}
+	if op.GetObjectEffect() == "create" {
+		for _, c := range kindCharges(d, op.GetObjectKind()) {
+			if c.GetParam() != "" && !s.requiredInteger(c.GetParam()) {
+				out = append(out, fmt.Sprintf("object kind %s charges by %q, so a create must require it as an integer", op.GetObjectKind(), c.GetParam()))
+			}
+		}
 	}
 	if tenantKind(d, op.GetObjectKind()) {
 		if op.GetStopped() || op.GetRewinds() {
