@@ -127,7 +127,7 @@ lost. A plugin must:
 1. Look for the key before any other check, and answer with that run when it knows it.
 2. Refuse a key it knows for another operation.
 3. Write the run to `$STATE_DIRECTORY` before it changes anything: a new file, synced, then
-   renamed. The SDK's `durable` package does this.
+   renamed. The SDK's `pluginstate` package does this for runs, one file per key.
 4. Keep the outcome of a run that is done.
 
 `$STATE_DIRECTORY` is the only place a plugin may write. It survives restarts, upgrades and
