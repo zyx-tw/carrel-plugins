@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.5.0...sdk/v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **sdk:** charges by a parameter, tenant schedules and connections (revision 6) ([#23](https://github.com/zyx-tw/carrel-plugins/issues/23)) ([569ab57](https://github.com/zyx-tw/carrel-plugins/commit/569ab57dee8111fe5a9e3f5ee5845834853fe648))
+
 ## [0.5.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.4.0...sdk/v0.5.0) (2026-12-19)
 
 
