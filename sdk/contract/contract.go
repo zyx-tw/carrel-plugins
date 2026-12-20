@@ -135,12 +135,6 @@ var ResultKeys = []string{"ok", "error", "operation", "dry_run", "reserved", "re
 	"plugin", "node", "task", "suggestions", "next_action", "object", "quota_after", "machine", "power_state",
 	"power_state_restored", "downtime_expected", "delta", "quota_before", "limit_delta", "requirements", "ready_to_apply"}
 
-// formerlyDriven is the plugin Carrel drove by its name before revision 7:
-// its releases from before then declare no park, and are checked as before.
-// It goes once the registry lists only freeze releases that declare park
-// (zyx-tw/carrel#2044).
-const formerlyDriven = "freeze"
-
 // Parks says whether d declares a kind that parks machines (revision 7).
 // Carrel drives such a plugin through tools of its own, machine_freeze and
 // machine_thaw: none of its operations is a tool, so the rules of tools,
@@ -171,9 +165,6 @@ func Check(d *pluginpb.DescribeResponse) []error {
 		for _, msg := range checkPark(d) {
 			add("park: %s", msg)
 		}
-		return errs
-	}
-	if d.GetName() == formerlyDriven {
 		return errs
 	}
 	if len(d.GetOperations()) > MaxOperations {
