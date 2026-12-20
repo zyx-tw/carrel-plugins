@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.6.0...sdk/v0.7.0) (2026-12-20)
+
+
+### Features
+
+* **sdk:** park, a declared capability for plugins that park machines (revision 7) ([#27](https://github.com/zyx-tw/carrel-plugins/issues/27)) ([ebf8514](https://github.com/zyx-tw/carrel-plugins/commit/ebf8514cc6eb587a9d502cdf5c6c18a44a7ba1eb))
+
 ## [0.6.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.5.0...sdk/v0.6.0) (2026-12-19)
 
 
