@@ -32,9 +32,9 @@
     {
       "name": "freeze",
       "description": "Members put a stopped machine away, so it uses no disk and no quota.",
-      "version": "0.6.0",
-      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/freeze-v0.6.0/freeze.tar.gz",
-      "sha256": "dc04bd8b2f51c630db2fc00fe4e5c6be16089f7a9aff1add094b4a51722a2a9c",
+      "version": "0.6.1",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/freeze-v0.6.1/freeze.tar.gz",
+      "sha256": "aa3bba8f8c139c5c19fac65aaa19c5c80f2050372269a68e7e4e84714dd1f1a5",
       "network": true,
       "env_file": true,
       "pve": [
