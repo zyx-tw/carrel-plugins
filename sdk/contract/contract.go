@@ -26,7 +26,7 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 6
+const Revision = 7
 
 // Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
 // and monthly quota periods; revision 3 adds schedules and per-site
@@ -34,10 +34,11 @@ const Revision = 6
 // revision 5 adds machines an object owns, the guest channel and requests;
 // revision 6 adds charges by a parameter, schedules on tenant kinds, the
 // caller's tenant, requests of site-wide plugins, database machines and
-// connections. Revision 1 stays accepted while plugins in use declare it.
-// The fields of revisions 3 to 6 need no contract of their own: an agent
-// that does not know them drops them.
-var Revisions = []uint32{1, 2, 3, 4, 5, 6}
+// connections; revision 7 adds park, which takes the place of the freeze
+// plugin's gone kind and its reserved name. Revision 1 stays accepted while
+// plugins in use declare it. The fields of revisions 3 to 7 need no contract
+// of their own: an agent that does not know them drops them.
+var Revisions = []uint32{1, 2, 3, 4, 5, 6, 7}
 
 // MaxScheduleHours bounds a schedule's interval_hours.
 const MaxScheduleHours = 720
@@ -134,11 +135,18 @@ var ResultKeys = []string{"ok", "error", "operation", "dry_run", "reserved", "re
 	"plugin", "node", "task", "suggestions", "next_action", "object", "quota_after", "machine", "power_state",
 	"power_state_restored", "downtime_expected", "delta", "quota_before", "limit_delta", "requirements", "ready_to_apply"}
 
-// CarrelDriven are the plugins Carrel drives through tools of its own: it
-// runs the freeze plugin under machine_freeze and machine_thaw. None of their
-// operations is a tool, so the rules of tools, quota and objects do not apply,
-// and no other plugin may take their names.
-var CarrelDriven = []string{"freeze"}
+// Parks says whether d declares a kind that parks machines (revision 7).
+// Carrel drives such a plugin through tools of its own, machine_freeze and
+// machine_thaw: none of its operations is a tool, so the rules of tools,
+// quota and objects do not apply, only those of the park declaration.
+func Parks(d *pluginpb.DescribeResponse) bool {
+	for _, k := range d.GetObjects() {
+		if k.GetPark() != nil {
+			return true
+		}
+	}
+	return false
+}
 
 // Check returns every rule d breaks, empty when Carrel accepts all of it.
 func Check(d *pluginpb.DescribeResponse) []error {
@@ -153,7 +161,10 @@ func Check(d *pluginpb.DescribeResponse) []error {
 	if !slices.Contains(Revisions, d.GetContract()) {
 		add("contract %d is not a revision agents accept (%v)", d.GetContract(), Revisions)
 	}
-	if slices.Contains(CarrelDriven, d.GetName()) {
+	if Parks(d) {
+		for _, msg := range checkPark(d) {
+			add("park: %s", msg)
+		}
 		return errs
 	}
 	if len(d.GetOperations()) > MaxOperations {
@@ -193,6 +204,47 @@ func Check(d *pluginpb.DescribeResponse) []error {
 		}
 	}
 	return errs
+}
+
+// checkPark says what is wrong with a park declaration: one kind declares
+// it, names 4 operations the plugin declares, and its park and restore act
+// on that kind as its create and its delete.
+func checkPark(d *pluginpb.DescribeResponse) []string {
+	var out []string
+	var kind *pluginpb.ObjectKind
+	for _, k := range d.GetObjects() {
+		if k.GetPark() == nil {
+			continue
+		}
+		if kind != nil {
+			out = append(out, "more than one object kind parks")
+			continue
+		}
+		kind = k
+		if !Name.MatchString(k.GetName()) {
+			out = append(out, fmt.Sprintf("kind %q must be 1 to 32 of a-z, 0-9 and -", k.GetName()))
+		}
+		if k.GetTenant() || k.GetDisk() || k.GetMachines() > 0 || k.GetGuest() != nil || k.GetSchedule() != nil {
+			out = append(out, fmt.Sprintf("kind %s parks machines, so it is no tenant kind, takes no disk, owns no machine and has no schedule", k.GetName()))
+		}
+	}
+	ops := map[string]*pluginpb.OperationType{}
+	for _, op := range d.GetOperations() {
+		ops[op.GetName()] = op
+	}
+	p := kind.GetPark()
+	for _, role := range []struct{ name, op, effect string }{
+		{"park", p.GetPark(), "create"}, {"restore", p.GetRestore(), "delete"}, {"discard", p.GetDiscard(), ""}, {"sweep", p.GetSweep(), ""},
+	} {
+		op := ops[role.op]
+		switch {
+		case op == nil:
+			out = append(out, fmt.Sprintf("%s names %q, not an operation of the plugin", role.name, role.op))
+		case role.effect != "" && (op.GetObjectKind() != kind.GetName() || op.GetObjectEffect() != role.effect):
+			out = append(out, fmt.Sprintf("%s %s must %s an object of kind %s", role.name, role.op, role.effect, kind.GetName()))
+		}
+	}
+	return out
 }
 
 func checkDimension(q *pluginpb.QuotaDimension) string {
@@ -280,8 +332,8 @@ func checkTenantKind(d *pluginpb.DescribeResponse, k *pluginpb.ObjectKind) strin
 		return "a tenant kind needs a site_wide plugin"
 	case len(k.GetHolds()) > 0:
 		return "a tenant kind holds no machine, so it declares no holds"
-	case k.GetDisk() || k.GetGone():
-		return "a tenant kind is neither disk nor gone"
+	case k.GetDisk() || k.GetPark() != nil:
+		return "a tenant kind neither takes disk nor parks"
 	}
 	for _, c := range k.GetCharges() {
 		if c.GetPer() != "" {
@@ -298,8 +350,8 @@ func checkMachines(k *pluginpb.ObjectKind) string {
 	switch {
 	case k.GetMachines() > MaxMachines:
 		return fmt.Sprintf("machines must be 0 to %d", MaxMachines)
-	case k.GetMachines() > 0 && k.GetGone():
-		return "a gone kind owns no machine"
+	case k.GetMachines() > 0 && k.GetPark() != nil:
+		return "a kind that parks owns no machine"
 	case g != nil && k.GetMachines() == 0:
 		return "a guest channel needs a kind that owns machines"
 	case g == nil:

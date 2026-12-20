@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 6 (revisions 1 to 5 are still accepted) |
+| Revision | 7 (revisions 1 to 6 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -34,6 +34,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 4 | Site-wide plugins, tenant object kinds | v0.86.0 |
 | 5 | Machines an object owns, the guest channel, requests | v0.87.0 |
 | 6 | Charges by a parameter, schedules on tenant kinds, `StartRequest.tenant`, requests of site-wide plugins, database machines and connections | v0.87.0 |
+| 7 | `park` on an object kind, in place of `gone` and the reserved name `freeze` | v0.88.0 |
 
 ## Lifecycle
 
@@ -90,8 +91,8 @@ web pages, its API, its MCP server and its command line, with the same name on e
 A plugin declares at most 16 operations. When an operation has the name of one of Carrel's own
 tools, Carrel's own wins.
 
-The name `freeze` is taken: Carrel drives that plugin through its own tools `machine_freeze` and
-`machine_thaw`, so none of its operations is a tool.
+A plugin that parks machines (see below) has no tools: Carrel runs its operations under its own
+tools `machine_freeze` and `machine_thaw`.
 
 `params.machine` holds the machine's VMID, never its name. `StartRequest.machine` holds the facts:
 `vmid`, `allocation_id`, `kind`, `node`, `cpu`, `memory_mb`, `disk_gb`, `power_state` and
@@ -110,6 +111,7 @@ it against the tenant's quota.
 | Whether it takes node storage | `disk` |
 | An operation Carrel runs by itself | `schedule`: the `operation` and its `interval_hours` |
 | Whether an object belongs to the tenant, not a machine | `tenant` |
+| Whether an object is a machine taken out of the cluster | `park` (revision 7) |
 
 An operation names its `object_kind`, its `object_effect` (`create`, `delete`, `use` or `list`) and
 in `object_param` the required string parameter that names the object.
@@ -145,10 +147,31 @@ owner. They must never hold a secret.
 A kind with `tenant` holds objects that belong to the caller's tenant, not to a machine, such as a
 member's storage in an outside system. Its operations need not take `machine`. With one, the object
 counts on the machine's site; without one, on a site Carrel picks. Only a `site_wide` plugin may
-declare such a kind, and the kind declares no `holds`, no `disk`, no `gone` and no charge `per` a
+declare such a kind, and the kind declares no `holds`, no `disk`, no `park` and no charge `per` a
 machine fact. Its operations may not be `stopped` or `rewinds`. Revision 6 lets it have a `schedule`:
 Carrel runs the operation once every `interval_hours` on each object, with the object's name as its
 only parameter.
+
+## Parked machines
+
+A kind with `park` (revision 7) holds machines taken out of the cluster: the plugin keeps a copy of a
+stopped machine, such as a backup, and removes the machine from its node. Carrel does the rest. It
+checks the request and the quota, keeps the machine's row in the object's record with its name and
+internal address, and makes it a machine again on the way back. `park` names 4 operations of the
+plugin:
+
+| Field | The operation |
+| --- | --- |
+| `park` | Copies a stopped machine and removes it from its node. Its `object_kind` is the kind, its `object_effect` `create` |
+| `restore` | Brings the machine back from its copy, on the node Carrel sends it to. Its `object_kind` is the kind, its `object_effect` `delete` |
+| `discard` | Removes the copy of a parked machine, or a copy a restore could not remove |
+| `sweep` | Removes the copies that no record names, from the lists Carrel sends |
+
+Carrel runs them under its own tools `machine_freeze` and `machine_thaw` and its own upkeep, so no
+operation of a plugin that parks is a tool, and the rules of tools and quota above do not apply to
+it. One kind of a plugin may park. On a node, Carrel uses the first plugin that parks. The
+[freeze plugin](https://github.com/zyx-tw/carrel/tree/main/plugins/freeze) is the one that ships
+with Carrel.
 
 ## Site-wide state
 
