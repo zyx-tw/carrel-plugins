@@ -57,6 +57,17 @@
       "env_file": true,
       "pve": [],
       "settings": []
+    },
+    {
+      "name": "database",
+      "description": "Members have Postgres databases on one shared host, with daily dumps.",
+      "version": "0.1.0",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/database-v0.1.0/database.tar.gz",
+      "sha256": "2c4dbf0c3a3cb5552d07a27222055286a4176e94ead96856be069bb2f72ade85",
+      "network": false,
+      "env_file": false,
+      "pve": [],
+      "settings": []
     }
   ]
 }
