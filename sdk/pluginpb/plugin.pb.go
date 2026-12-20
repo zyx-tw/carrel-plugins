@@ -486,9 +486,6 @@ type ObjectKind struct {
 	// disk: an object may hold up to its machine's disk on the node's
 	// storage, as a disk snapshot does; admission checks the node for it.
 	Disk bool `protobuf:"varint,4,opt,name=disk,proto3" json:"disk,omitempty"`
-	// gone: a record of this kind stands for a machine that has left the
-	// cluster (a frozen machine), not for an object on a live one.
-	Gone bool `protobuf:"varint,5,opt,name=gone,proto3" json:"gone,omitempty"`
 	// schedule (revision 3): carrel starts an operation on the objects of
 	// this kind by itself, at a fixed interval. Unset: carrel never starts one.
 	Schedule *Schedule `protobuf:"bytes,6,opt,name=schedule,proto3" json:"schedule,omitempty"`
@@ -496,7 +493,7 @@ type ObjectKind struct {
 	// tenant, not to a machine. An operation on it need not require
 	// "machine"; carrel then picks the site it counts on. Only a site_wide
 	// plugin may declare such a kind, and the kind may not declare holds,
-	// disk, gone or a charge per a machine fact. Its operations may not be
+	// disk, park or a charge per a machine fact. Its operations may not be
 	// stopped or rewind. Revision 6 lets it have a schedule.
 	Tenant bool `protobuf:"varint,7,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// machines (revision 5): an object of this kind may own up to this many
@@ -510,7 +507,10 @@ type ObjectKind struct {
 	// of this kind owns. carrel writes it into the guest when the machine is
 	// made; later the plugin can only name a step and write under a path. A
 	// kind with a guest channel must own machines.
-	Guest         *GuestChannel `protobuf:"bytes,9,opt,name=guest,proto3" json:"guest,omitempty"`
+	Guest *GuestChannel `protobuf:"bytes,9,opt,name=guest,proto3" json:"guest,omitempty"`
+	// park (revision 7): an object of this kind is a machine taken out of the
+	// cluster. See Park.
+	Park          *Park `protobuf:"bytes,10,opt,name=park,proto3" json:"park,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -573,13 +573,6 @@ func (x *ObjectKind) GetDisk() bool {
 	return false
 }
 
-func (x *ObjectKind) GetGone() bool {
-	if x != nil {
-		return x.Gone
-	}
-	return false
-}
-
 func (x *ObjectKind) GetSchedule() *Schedule {
 	if x != nil {
 		return x.Schedule
@@ -608,6 +601,97 @@ func (x *ObjectKind) GetGuest() *GuestChannel {
 	return nil
 }
 
+func (x *ObjectKind) GetPark() *Park {
+	if x != nil {
+		return x.Park
+	}
+	return nil
+}
+
+// Park declares that a plugin parks machines (revision 7): it keeps a copy of
+// a stopped machine and removes the machine from its node, and later brings
+// it back. Carrel does the rest: it checks the request and the quota, keeps
+// the machine's row in the object's record with its name and internal
+// address, and makes it a machine again. Carrel runs the operations named
+// here under its own tools machine_freeze and machine_thaw and its own
+// upkeep, so no operation of a plugin that parks is a tool. Each name is an
+// operation the plugin declares. One kind of a plugin may park, and Carrel
+// uses the first plugin of a node that parks.
+type Park struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// park: copies a stopped machine and removes it from its node. Its
+	// object_kind is this kind and its object_effect create.
+	Park string `protobuf:"bytes,1,opt,name=park,proto3" json:"park,omitempty"`
+	// restore: brings the machine back from its copy, on the node Carrel
+	// sends it to. Its object_kind is this kind and its object_effect delete.
+	Restore string `protobuf:"bytes,2,opt,name=restore,proto3" json:"restore,omitempty"`
+	// discard: removes the copy of a parked machine, or the copy a restore
+	// could not remove.
+	Discard string `protobuf:"bytes,3,opt,name=discard,proto3" json:"discard,omitempty"`
+	// sweep: removes the copies that no record names, as Carrel lists them.
+	Sweep         string `protobuf:"bytes,4,opt,name=sweep,proto3" json:"sweep,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Park) Reset() {
+	*x = Park{}
+	mi := &file_plugin_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Park) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Park) ProtoMessage() {}
+
+func (x *Park) ProtoReflect() protoreflect.Message {
+	mi := &file_plugin_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Park.ProtoReflect.Descriptor instead.
+func (*Park) Descriptor() ([]byte, []int) {
+	return file_plugin_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Park) GetPark() string {
+	if x != nil {
+		return x.Park
+	}
+	return ""
+}
+
+func (x *Park) GetRestore() string {
+	if x != nil {
+		return x.Restore
+	}
+	return ""
+}
+
+func (x *Park) GetDiscard() string {
+	if x != nil {
+		return x.Discard
+	}
+	return ""
+}
+
+func (x *Park) GetSweep() string {
+	if x != nil {
+		return x.Sweep
+	}
+	return ""
+}
+
 // What a plugin may do inside a machine its object owns (revision 5).
 type GuestChannel struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -623,7 +707,7 @@ type GuestChannel struct {
 
 func (x *GuestChannel) Reset() {
 	*x = GuestChannel{}
-	mi := &file_plugin_proto_msgTypes[5]
+	mi := &file_plugin_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -635,7 +719,7 @@ func (x *GuestChannel) String() string {
 func (*GuestChannel) ProtoMessage() {}
 
 func (x *GuestChannel) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[5]
+	mi := &file_plugin_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -648,7 +732,7 @@ func (x *GuestChannel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuestChannel.ProtoReflect.Descriptor instead.
 func (*GuestChannel) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{5}
+	return file_plugin_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GuestChannel) GetSteps() []*GuestStep {
@@ -678,7 +762,7 @@ type GuestStep struct {
 
 func (x *GuestStep) Reset() {
 	*x = GuestStep{}
-	mi := &file_plugin_proto_msgTypes[6]
+	mi := &file_plugin_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -690,7 +774,7 @@ func (x *GuestStep) String() string {
 func (*GuestStep) ProtoMessage() {}
 
 func (x *GuestStep) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[6]
+	mi := &file_plugin_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -703,7 +787,7 @@ func (x *GuestStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuestStep.ProtoReflect.Descriptor instead.
 func (*GuestStep) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{6}
+	return file_plugin_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GuestStep) GetName() string {
@@ -746,7 +830,7 @@ type Schedule struct {
 
 func (x *Schedule) Reset() {
 	*x = Schedule{}
-	mi := &file_plugin_proto_msgTypes[7]
+	mi := &file_plugin_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -758,7 +842,7 @@ func (x *Schedule) String() string {
 func (*Schedule) ProtoMessage() {}
 
 func (x *Schedule) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[7]
+	mi := &file_plugin_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -771,7 +855,7 @@ func (x *Schedule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Schedule.ProtoReflect.Descriptor instead.
 func (*Schedule) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{7}
+	return file_plugin_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Schedule) GetOperation() string {
@@ -811,7 +895,7 @@ type DescribeResponse struct {
 
 func (x *DescribeResponse) Reset() {
 	*x = DescribeResponse{}
-	mi := &file_plugin_proto_msgTypes[8]
+	mi := &file_plugin_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -823,7 +907,7 @@ func (x *DescribeResponse) String() string {
 func (*DescribeResponse) ProtoMessage() {}
 
 func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[8]
+	mi := &file_plugin_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -836,7 +920,7 @@ func (x *DescribeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeResponse.ProtoReflect.Descriptor instead.
 func (*DescribeResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{8}
+	return file_plugin_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DescribeResponse) GetName() string {
@@ -896,7 +980,7 @@ type ProbeRequest struct {
 
 func (x *ProbeRequest) Reset() {
 	*x = ProbeRequest{}
-	mi := &file_plugin_proto_msgTypes[9]
+	mi := &file_plugin_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -908,7 +992,7 @@ func (x *ProbeRequest) String() string {
 func (*ProbeRequest) ProtoMessage() {}
 
 func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[9]
+	mi := &file_plugin_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -921,7 +1005,7 @@ func (x *ProbeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeRequest.ProtoReflect.Descriptor instead.
 func (*ProbeRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{9}
+	return file_plugin_proto_rawDescGZIP(), []int{10}
 }
 
 type ProbeResponse struct {
@@ -934,7 +1018,7 @@ type ProbeResponse struct {
 
 func (x *ProbeResponse) Reset() {
 	*x = ProbeResponse{}
-	mi := &file_plugin_proto_msgTypes[10]
+	mi := &file_plugin_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +1030,7 @@ func (x *ProbeResponse) String() string {
 func (*ProbeResponse) ProtoMessage() {}
 
 func (x *ProbeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[10]
+	mi := &file_plugin_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +1043,7 @@ func (x *ProbeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProbeResponse.ProtoReflect.Descriptor instead.
 func (*ProbeResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{10}
+	return file_plugin_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ProbeResponse) GetSupported() bool {
@@ -1023,7 +1107,7 @@ type StartRequest struct {
 
 func (x *StartRequest) Reset() {
 	*x = StartRequest{}
-	mi := &file_plugin_proto_msgTypes[11]
+	mi := &file_plugin_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1035,7 +1119,7 @@ func (x *StartRequest) String() string {
 func (*StartRequest) ProtoMessage() {}
 
 func (x *StartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[11]
+	mi := &file_plugin_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1048,7 +1132,7 @@ func (x *StartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartRequest.ProtoReflect.Descriptor instead.
 func (*StartRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{11}
+	return file_plugin_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StartRequest) GetIdempotencyKey() string {
@@ -1126,7 +1210,7 @@ type GetRequest struct {
 
 func (x *GetRequest) Reset() {
 	*x = GetRequest{}
-	mi := &file_plugin_proto_msgTypes[12]
+	mi := &file_plugin_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1138,7 +1222,7 @@ func (x *GetRequest) String() string {
 func (*GetRequest) ProtoMessage() {}
 
 func (x *GetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[12]
+	mi := &file_plugin_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1151,7 +1235,7 @@ func (x *GetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRequest.ProtoReflect.Descriptor instead.
 func (*GetRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{12}
+	return file_plugin_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetRequest) GetIdempotencyKey() string {
@@ -1177,7 +1261,7 @@ type CancelRequest struct {
 
 func (x *CancelRequest) Reset() {
 	*x = CancelRequest{}
-	mi := &file_plugin_proto_msgTypes[13]
+	mi := &file_plugin_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1189,7 +1273,7 @@ func (x *CancelRequest) String() string {
 func (*CancelRequest) ProtoMessage() {}
 
 func (x *CancelRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[13]
+	mi := &file_plugin_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1202,7 +1286,7 @@ func (x *CancelRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelRequest.ProtoReflect.Descriptor instead.
 func (*CancelRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{13}
+	return file_plugin_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *CancelRequest) GetIdempotencyKey() string {
@@ -1252,7 +1336,7 @@ type Operation struct {
 
 func (x *Operation) Reset() {
 	*x = Operation{}
-	mi := &file_plugin_proto_msgTypes[14]
+	mi := &file_plugin_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1264,7 +1348,7 @@ func (x *Operation) String() string {
 func (*Operation) ProtoMessage() {}
 
 func (x *Operation) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[14]
+	mi := &file_plugin_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1277,7 +1361,7 @@ func (x *Operation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Operation.ProtoReflect.Descriptor instead.
 func (*Operation) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{14}
+	return file_plugin_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *Operation) GetIdempotencyKey() string {
@@ -1402,7 +1486,7 @@ type Request struct {
 
 func (x *Request) Reset() {
 	*x = Request{}
-	mi := &file_plugin_proto_msgTypes[15]
+	mi := &file_plugin_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1414,7 +1498,7 @@ func (x *Request) String() string {
 func (*Request) ProtoMessage() {}
 
 func (x *Request) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[15]
+	mi := &file_plugin_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1427,7 +1511,7 @@ func (x *Request) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Request.ProtoReflect.Descriptor instead.
 func (*Request) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{15}
+	return file_plugin_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Request) GetId() string {
@@ -1467,7 +1551,7 @@ type Answer struct {
 
 func (x *Answer) Reset() {
 	*x = Answer{}
-	mi := &file_plugin_proto_msgTypes[16]
+	mi := &file_plugin_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1563,7 @@ func (x *Answer) String() string {
 func (*Answer) ProtoMessage() {}
 
 func (x *Answer) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[16]
+	mi := &file_plugin_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1576,7 @@ func (x *Answer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Answer.ProtoReflect.Descriptor instead.
 func (*Answer) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{16}
+	return file_plugin_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Answer) GetId() string {
@@ -1539,7 +1623,7 @@ type UsageRequest struct {
 
 func (x *UsageRequest) Reset() {
 	*x = UsageRequest{}
-	mi := &file_plugin_proto_msgTypes[17]
+	mi := &file_plugin_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1551,7 +1635,7 @@ func (x *UsageRequest) String() string {
 func (*UsageRequest) ProtoMessage() {}
 
 func (x *UsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[17]
+	mi := &file_plugin_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1564,7 +1648,7 @@ func (x *UsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageRequest.ProtoReflect.Descriptor instead.
 func (*UsageRequest) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{17}
+	return file_plugin_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UsageRequest) GetObjects() []*UsageQuery {
@@ -1587,7 +1671,7 @@ type UsageQuery struct {
 
 func (x *UsageQuery) Reset() {
 	*x = UsageQuery{}
-	mi := &file_plugin_proto_msgTypes[18]
+	mi := &file_plugin_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1599,7 +1683,7 @@ func (x *UsageQuery) String() string {
 func (*UsageQuery) ProtoMessage() {}
 
 func (x *UsageQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[18]
+	mi := &file_plugin_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1612,7 +1696,7 @@ func (x *UsageQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageQuery.ProtoReflect.Descriptor instead.
 func (*UsageQuery) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{18}
+	return file_plugin_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UsageQuery) GetReservation() string {
@@ -1638,7 +1722,7 @@ type UsageResponse struct {
 
 func (x *UsageResponse) Reset() {
 	*x = UsageResponse{}
-	mi := &file_plugin_proto_msgTypes[19]
+	mi := &file_plugin_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1650,7 +1734,7 @@ func (x *UsageResponse) String() string {
 func (*UsageResponse) ProtoMessage() {}
 
 func (x *UsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[19]
+	mi := &file_plugin_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1663,7 +1747,7 @@ func (x *UsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsageResponse.ProtoReflect.Descriptor instead.
 func (*UsageResponse) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{19}
+	return file_plugin_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UsageResponse) GetObjects() []*ObjectUsage {
@@ -1701,7 +1785,7 @@ type ObjectUsage struct {
 
 func (x *ObjectUsage) Reset() {
 	*x = ObjectUsage{}
-	mi := &file_plugin_proto_msgTypes[20]
+	mi := &file_plugin_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1713,7 +1797,7 @@ func (x *ObjectUsage) String() string {
 func (*ObjectUsage) ProtoMessage() {}
 
 func (x *ObjectUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_plugin_proto_msgTypes[20]
+	mi := &file_plugin_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1726,7 +1810,7 @@ func (x *ObjectUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectUsage.ProtoReflect.Descriptor instead.
 func (*ObjectUsage) Descriptor() ([]byte, []int) {
-	return file_plugin_proto_rawDescGZIP(), []int{20}
+	return file_plugin_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ObjectUsage) GetReservation() string {
@@ -1813,18 +1897,24 @@ const file_plugin_proto_rawDesc = "" +
 	"\tdimension\x18\x01 \x01(\tR\tdimension\x12\x16\n" +
 	"\x06amount\x18\x02 \x01(\x01R\x06amount\x12\x10\n" +
 	"\x03per\x18\x03 \x01(\tR\x03per\x12\x14\n" +
-	"\x05param\x18\x04 \x01(\tR\x05param\"\xb4\x02\n" +
+	"\x05param\x18\x04 \x01(\tR\x05param\"\xd8\x02\n" +
 	"\n" +
 	"ObjectKind\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x122\n" +
 	"\acharges\x18\x02 \x03(\v2\x18.carrel.plugin.v1.ChargeR\acharges\x12\x14\n" +
 	"\x05holds\x18\x03 \x03(\tR\x05holds\x12\x12\n" +
-	"\x04disk\x18\x04 \x01(\bR\x04disk\x12\x12\n" +
-	"\x04gone\x18\x05 \x01(\bR\x04gone\x126\n" +
+	"\x04disk\x18\x04 \x01(\bR\x04disk\x126\n" +
 	"\bschedule\x18\x06 \x01(\v2\x1a.carrel.plugin.v1.ScheduleR\bschedule\x12\x16\n" +
 	"\x06tenant\x18\a \x01(\bR\x06tenant\x12\x1a\n" +
 	"\bmachines\x18\b \x01(\rR\bmachines\x124\n" +
-	"\x05guest\x18\t \x01(\v2\x1e.carrel.plugin.v1.GuestChannelR\x05guest\"W\n" +
+	"\x05guest\x18\t \x01(\v2\x1e.carrel.plugin.v1.GuestChannelR\x05guest\x12*\n" +
+	"\x04park\x18\n" +
+	" \x01(\v2\x16.carrel.plugin.v1.ParkR\x04parkJ\x04\b\x05\x10\x06R\x04gone\"d\n" +
+	"\x04Park\x12\x12\n" +
+	"\x04park\x18\x01 \x01(\tR\x04park\x12\x18\n" +
+	"\arestore\x18\x02 \x01(\tR\arestore\x12\x18\n" +
+	"\adiscard\x18\x03 \x01(\tR\adiscard\x12\x14\n" +
+	"\x05sweep\x18\x04 \x01(\tR\x05sweep\"W\n" +
 	"\fGuestChannel\x121\n" +
 	"\x05steps\x18\x01 \x03(\v2\x1b.carrel.plugin.v1.GuestStepR\x05steps\x12\x14\n" +
 	"\x05paths\x18\x02 \x03(\tR\x05paths\"9\n" +
@@ -1930,63 +2020,65 @@ func file_plugin_proto_rawDescGZIP() []byte {
 	return file_plugin_proto_rawDescData
 }
 
-var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_plugin_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_plugin_proto_goTypes = []any{
 	(*DescribeRequest)(nil),  // 0: carrel.plugin.v1.DescribeRequest
 	(*OperationType)(nil),    // 1: carrel.plugin.v1.OperationType
 	(*QuotaDimension)(nil),   // 2: carrel.plugin.v1.QuotaDimension
 	(*Charge)(nil),           // 3: carrel.plugin.v1.Charge
 	(*ObjectKind)(nil),       // 4: carrel.plugin.v1.ObjectKind
-	(*GuestChannel)(nil),     // 5: carrel.plugin.v1.GuestChannel
-	(*GuestStep)(nil),        // 6: carrel.plugin.v1.GuestStep
-	(*Schedule)(nil),         // 7: carrel.plugin.v1.Schedule
-	(*DescribeResponse)(nil), // 8: carrel.plugin.v1.DescribeResponse
-	(*ProbeRequest)(nil),     // 9: carrel.plugin.v1.ProbeRequest
-	(*ProbeResponse)(nil),    // 10: carrel.plugin.v1.ProbeResponse
-	(*StartRequest)(nil),     // 11: carrel.plugin.v1.StartRequest
-	(*GetRequest)(nil),       // 12: carrel.plugin.v1.GetRequest
-	(*CancelRequest)(nil),    // 13: carrel.plugin.v1.CancelRequest
-	(*Operation)(nil),        // 14: carrel.plugin.v1.Operation
-	(*Request)(nil),          // 15: carrel.plugin.v1.Request
-	(*Answer)(nil),           // 16: carrel.plugin.v1.Answer
-	(*UsageRequest)(nil),     // 17: carrel.plugin.v1.UsageRequest
-	(*UsageQuery)(nil),       // 18: carrel.plugin.v1.UsageQuery
-	(*UsageResponse)(nil),    // 19: carrel.plugin.v1.UsageResponse
-	(*ObjectUsage)(nil),      // 20: carrel.plugin.v1.ObjectUsage
-	nil,                      // 21: carrel.plugin.v1.ObjectUsage.AmountEntry
-	nil,                      // 22: carrel.plugin.v1.ObjectUsage.FieldsEntry
+	(*Park)(nil),             // 5: carrel.plugin.v1.Park
+	(*GuestChannel)(nil),     // 6: carrel.plugin.v1.GuestChannel
+	(*GuestStep)(nil),        // 7: carrel.plugin.v1.GuestStep
+	(*Schedule)(nil),         // 8: carrel.plugin.v1.Schedule
+	(*DescribeResponse)(nil), // 9: carrel.plugin.v1.DescribeResponse
+	(*ProbeRequest)(nil),     // 10: carrel.plugin.v1.ProbeRequest
+	(*ProbeResponse)(nil),    // 11: carrel.plugin.v1.ProbeResponse
+	(*StartRequest)(nil),     // 12: carrel.plugin.v1.StartRequest
+	(*GetRequest)(nil),       // 13: carrel.plugin.v1.GetRequest
+	(*CancelRequest)(nil),    // 14: carrel.plugin.v1.CancelRequest
+	(*Operation)(nil),        // 15: carrel.plugin.v1.Operation
+	(*Request)(nil),          // 16: carrel.plugin.v1.Request
+	(*Answer)(nil),           // 17: carrel.plugin.v1.Answer
+	(*UsageRequest)(nil),     // 18: carrel.plugin.v1.UsageRequest
+	(*UsageQuery)(nil),       // 19: carrel.plugin.v1.UsageQuery
+	(*UsageResponse)(nil),    // 20: carrel.plugin.v1.UsageResponse
+	(*ObjectUsage)(nil),      // 21: carrel.plugin.v1.ObjectUsage
+	nil,                      // 22: carrel.plugin.v1.ObjectUsage.AmountEntry
+	nil,                      // 23: carrel.plugin.v1.ObjectUsage.FieldsEntry
 }
 var file_plugin_proto_depIdxs = []int32{
 	3,  // 0: carrel.plugin.v1.ObjectKind.charges:type_name -> carrel.plugin.v1.Charge
-	7,  // 1: carrel.plugin.v1.ObjectKind.schedule:type_name -> carrel.plugin.v1.Schedule
-	5,  // 2: carrel.plugin.v1.ObjectKind.guest:type_name -> carrel.plugin.v1.GuestChannel
-	6,  // 3: carrel.plugin.v1.GuestChannel.steps:type_name -> carrel.plugin.v1.GuestStep
-	1,  // 4: carrel.plugin.v1.DescribeResponse.operations:type_name -> carrel.plugin.v1.OperationType
-	2,  // 5: carrel.plugin.v1.DescribeResponse.quota:type_name -> carrel.plugin.v1.QuotaDimension
-	4,  // 6: carrel.plugin.v1.DescribeResponse.objects:type_name -> carrel.plugin.v1.ObjectKind
-	16, // 7: carrel.plugin.v1.GetRequest.answers:type_name -> carrel.plugin.v1.Answer
-	15, // 8: carrel.plugin.v1.Operation.requests:type_name -> carrel.plugin.v1.Request
-	18, // 9: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
-	20, // 10: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
-	21, // 11: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
-	22, // 12: carrel.plugin.v1.ObjectUsage.fields:type_name -> carrel.plugin.v1.ObjectUsage.FieldsEntry
-	0,  // 13: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
-	9,  // 14: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
-	11, // 15: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
-	12, // 16: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
-	13, // 17: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
-	17, // 18: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
-	8,  // 19: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
-	10, // 20: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
-	14, // 21: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
-	14, // 22: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
-	14, // 23: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
-	19, // 24: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	8,  // 1: carrel.plugin.v1.ObjectKind.schedule:type_name -> carrel.plugin.v1.Schedule
+	6,  // 2: carrel.plugin.v1.ObjectKind.guest:type_name -> carrel.plugin.v1.GuestChannel
+	5,  // 3: carrel.plugin.v1.ObjectKind.park:type_name -> carrel.plugin.v1.Park
+	7,  // 4: carrel.plugin.v1.GuestChannel.steps:type_name -> carrel.plugin.v1.GuestStep
+	1,  // 5: carrel.plugin.v1.DescribeResponse.operations:type_name -> carrel.plugin.v1.OperationType
+	2,  // 6: carrel.plugin.v1.DescribeResponse.quota:type_name -> carrel.plugin.v1.QuotaDimension
+	4,  // 7: carrel.plugin.v1.DescribeResponse.objects:type_name -> carrel.plugin.v1.ObjectKind
+	17, // 8: carrel.plugin.v1.GetRequest.answers:type_name -> carrel.plugin.v1.Answer
+	16, // 9: carrel.plugin.v1.Operation.requests:type_name -> carrel.plugin.v1.Request
+	19, // 10: carrel.plugin.v1.UsageRequest.objects:type_name -> carrel.plugin.v1.UsageQuery
+	21, // 11: carrel.plugin.v1.UsageResponse.objects:type_name -> carrel.plugin.v1.ObjectUsage
+	22, // 12: carrel.plugin.v1.ObjectUsage.amount:type_name -> carrel.plugin.v1.ObjectUsage.AmountEntry
+	23, // 13: carrel.plugin.v1.ObjectUsage.fields:type_name -> carrel.plugin.v1.ObjectUsage.FieldsEntry
+	0,  // 14: carrel.plugin.v1.Plugin.Describe:input_type -> carrel.plugin.v1.DescribeRequest
+	10, // 15: carrel.plugin.v1.Plugin.Probe:input_type -> carrel.plugin.v1.ProbeRequest
+	12, // 16: carrel.plugin.v1.Plugin.StartOperation:input_type -> carrel.plugin.v1.StartRequest
+	13, // 17: carrel.plugin.v1.Plugin.GetOperation:input_type -> carrel.plugin.v1.GetRequest
+	14, // 18: carrel.plugin.v1.Plugin.Cancel:input_type -> carrel.plugin.v1.CancelRequest
+	18, // 19: carrel.plugin.v1.Plugin.ReportUsage:input_type -> carrel.plugin.v1.UsageRequest
+	9,  // 20: carrel.plugin.v1.Plugin.Describe:output_type -> carrel.plugin.v1.DescribeResponse
+	11, // 21: carrel.plugin.v1.Plugin.Probe:output_type -> carrel.plugin.v1.ProbeResponse
+	15, // 22: carrel.plugin.v1.Plugin.StartOperation:output_type -> carrel.plugin.v1.Operation
+	15, // 23: carrel.plugin.v1.Plugin.GetOperation:output_type -> carrel.plugin.v1.Operation
+	15, // 24: carrel.plugin.v1.Plugin.Cancel:output_type -> carrel.plugin.v1.Operation
+	20, // 25: carrel.plugin.v1.Plugin.ReportUsage:output_type -> carrel.plugin.v1.UsageResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_plugin_proto_init() }
@@ -2000,7 +2092,7 @@ func file_plugin_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_plugin_proto_rawDesc), len(file_plugin_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

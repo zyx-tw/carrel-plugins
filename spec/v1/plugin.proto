@@ -160,9 +160,10 @@ message ObjectKind {
   // disk: an object may hold up to its machine's disk on the node's
   // storage, as a disk snapshot does; admission checks the node for it.
   bool disk = 4;
-  // gone: a record of this kind stands for a machine that has left the
-  // cluster (a frozen machine), not for an object on a live one.
-  bool gone = 5;
+  // Field 5 was gone, which marked the freeze plugin's frozen machines.
+  // Revision 7 declares that with park.
+  reserved 5;
+  reserved "gone";
   // schedule (revision 3): carrel starts an operation on the objects of
   // this kind by itself, at a fixed interval. Unset: carrel never starts one.
   Schedule schedule = 6;
@@ -170,7 +171,7 @@ message ObjectKind {
   // tenant, not to a machine. An operation on it need not require
   // "machine"; carrel then picks the site it counts on. Only a site_wide
   // plugin may declare such a kind, and the kind may not declare holds,
-  // disk, gone or a charge per a machine fact. Its operations may not be
+  // disk, park or a charge per a machine fact. Its operations may not be
   // stopped or rewind. Revision 6 lets it have a schedule.
   bool tenant = 7;
   // machines (revision 5): an object of this kind may own up to this many
@@ -185,6 +186,32 @@ message ObjectKind {
   // made; later the plugin can only name a step and write under a path. A
   // kind with a guest channel must own machines.
   GuestChannel guest = 9;
+  // park (revision 7): an object of this kind is a machine taken out of the
+  // cluster. See Park.
+  Park park = 10;
+}
+
+// Park declares that a plugin parks machines (revision 7): it keeps a copy of
+// a stopped machine and removes the machine from its node, and later brings
+// it back. Carrel does the rest: it checks the request and the quota, keeps
+// the machine's row in the object's record with its name and internal
+// address, and makes it a machine again. Carrel runs the operations named
+// here under its own tools machine_freeze and machine_thaw and its own
+// upkeep, so no operation of a plugin that parks is a tool. Each name is an
+// operation the plugin declares. One kind of a plugin may park, and Carrel
+// uses the first plugin of a node that parks.
+message Park {
+  // park: copies a stopped machine and removes it from its node. Its
+  // object_kind is this kind and its object_effect create.
+  string park = 1;
+  // restore: brings the machine back from its copy, on the node Carrel
+  // sends it to. Its object_kind is this kind and its object_effect delete.
+  string restore = 2;
+  // discard: removes the copy of a parked machine, or the copy a restore
+  // could not remove.
+  string discard = 3;
+  // sweep: removes the copies that no record names, as Carrel lists them.
+  string sweep = 4;
 }
 
 // What a plugin may do inside a machine its object owns (revision 5).

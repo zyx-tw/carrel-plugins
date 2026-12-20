@@ -166,7 +166,7 @@ func TestCheckNamesEachBrokenTenantRule(t *testing.T) {
 			d.SiteWide, d.Objects[0].Tenant = false, false
 		}, "unless the plugin is site_wide"},
 		{"holds", func(d *pluginpb.DescribeResponse) { d.Objects[0].Holds = []string{"migrate"} }, "declares no holds"},
-		{"disk", func(d *pluginpb.DescribeResponse) { d.Objects[0].Disk = true }, "neither disk nor gone"},
+		{"disk", func(d *pluginpb.DescribeResponse) { d.Objects[0].Disk = true }, "neither takes disk nor parks"},
 		{"per machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Charges[0].Per = "cpu" }, "per no machine fact"},
 		{"stopped", func(d *pluginpb.DescribeResponse) { d.Operations[0].Stopped = true }, "cannot stop the machine or rewind"},
 		{"machine kind without machine", func(d *pluginpb.DescribeResponse) { d.Objects[0].Tenant = false }, `an operation on an object must require a top-level "machine"`},
@@ -217,9 +217,9 @@ func TestCheckNamesEachBrokenMachineRule(t *testing.T) {
 	}{
 		{"too many machines", func(d *pluginpb.DescribeResponse) { d.Objects[0].Machines = 9 }, "machines must be 0 to 8"},
 		{"guest without machines", func(d *pluginpb.DescribeResponse) { d.Objects[0].Machines = 0 }, "needs a kind that owns machines"},
-		{"gone", func(d *pluginpb.DescribeResponse) {
-			d.SiteWide, d.Objects[0].Tenant, d.Objects[0].Gone = false, false, true
-		}, "a gone kind owns no machine"},
+		{"parks", func(d *pluginpb.DescribeResponse) {
+			d.SiteWide, d.Objects[0].Tenant, d.Objects[0].Park = false, false, &pluginpb.Park{}
+		}, "owns no machine"},
 		{"step name", func(d *pluginpb.DescribeResponse) { d.Objects[0].Guest.Steps[0].Name = "Setup" }, "unique name"},
 		{"step twice", func(d *pluginpb.DescribeResponse) {
 			d.Objects[0].Guest.Steps = append(d.Objects[0].Guest.Steps, d.Objects[0].Guest.Steps[0])
@@ -307,5 +307,78 @@ func TestCheckNamesEachBrokenRevision6Rule(t *testing.T) {
 			}
 			t.Fatalf("Check: %v, want an error with %q", errs, c.want)
 		})
+	}
+}
+
+// parker is a plugin that parks machines (revision 7), as the freeze plugin
+// declares it: its quota dimension is one Carrel counts, which only a plugin
+// that parks may declare.
+func parker() *pluginpb.DescribeResponse {
+	op := func(name, effect string) *pluginpb.OperationType {
+		o := &pluginpb.OperationType{Name: name, ParamsSchema: `{"type":"object"}`}
+		if effect != "" {
+			o.ObjectKind, o.ObjectEffect, o.ObjectParam = "frozen", effect, "machine"
+		}
+		return o
+	}
+	return &pluginpb.DescribeResponse{Name: "keeper", Version: "1.0.0", Contract: 1,
+		Quota: []*pluginpb.QuotaDimension{{Name: "frozen_gb", DefaultLimit: 200, Unit: "GiB"}},
+		Objects: []*pluginpb.ObjectKind{{Name: "frozen",
+			Park: &pluginpb.Park{Park: "freeze", Restore: "thaw", Discard: "frozen-delete", Sweep: "backup-sweep"}}},
+		Operations: []*pluginpb.OperationType{op("freeze", "create"), op("thaw", "delete"), op("frozen-delete", ""), op("backup-sweep", "")}}
+}
+
+func TestAPluginThatParksBreaksNoRule(t *testing.T) {
+	if !Parks(parker()) {
+		t.Fatal("Parks is false for a kind with park")
+	}
+	if errs := Check(parker()); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	if Parks(good()) {
+		t.Fatal("Parks is true for a plugin with no park")
+	}
+}
+
+func TestCheckNamesEachBrokenParkRule(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*pluginpb.DescribeResponse)
+		want   string
+	}{
+		{"unknown operation", func(d *pluginpb.DescribeResponse) { d.Objects[0].Park.Sweep = "sweep" }, `sweep names "sweep"`},
+		{"empty name", func(d *pluginpb.DescribeResponse) { d.Objects[0].Park.Discard = "" }, `discard names ""`},
+		{"park deletes", func(d *pluginpb.DescribeResponse) { d.Operations[0].ObjectEffect = "delete" }, "park freeze must create"},
+		{"restore of another kind", func(d *pluginpb.DescribeResponse) { d.Operations[1].ObjectKind = "other" }, "restore thaw must delete"},
+		{"two kinds", func(d *pluginpb.DescribeResponse) {
+			d.Objects = append(d.Objects, &pluginpb.ObjectKind{Name: "more", Park: d.Objects[0].Park})
+		}, "more than one object kind parks"},
+		{"disk", func(d *pluginpb.DescribeResponse) { d.Objects[0].Disk = true }, "takes no disk"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := parker()
+			c.change(d)
+			for _, e := range Check(d) {
+				if strings.Contains(e.Error(), c.want) {
+					return
+				}
+			}
+			t.Fatalf("Check: %v, want an error with %q", Check(d), c.want)
+		})
+	}
+}
+
+// A freeze release from before revision 7 declares no park: it is checked
+// as it was, so the registry that lists it stays valid.
+func TestAFreezeReleaseWithoutParkIsCheckedAsBefore(t *testing.T) {
+	d := parker()
+	d.Name = "freeze"
+	d.Objects[0].Park = nil
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	d.Name = "keeper"
+	if errs := Check(d); len(errs) == 0 {
+		t.Fatal("another plugin with Carrel's own dimension broke no rule")
 	}
 }
