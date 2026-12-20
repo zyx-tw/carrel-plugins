@@ -367,3 +367,18 @@ func TestCheckNamesEachBrokenParkRule(t *testing.T) {
 		})
 	}
 }
+
+// A freeze release from before revision 7 declares no park: it is checked
+// as it was, so the registry that lists it stays valid.
+func TestAFreezeReleaseWithoutParkIsCheckedAsBefore(t *testing.T) {
+	d := parker()
+	d.Name = "freeze"
+	d.Objects[0].Park = nil
+	if errs := Check(d); len(errs) > 0 {
+		t.Fatalf("Check: %v", errs)
+	}
+	d.Name = "keeper"
+	if errs := Check(d); len(errs) == 0 {
+		t.Fatal("another plugin with Carrel's own dimension broke no rule")
+	}
+}

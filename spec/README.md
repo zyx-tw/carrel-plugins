@@ -171,7 +171,7 @@ Carrel runs them under its own tools `machine_freeze` and `machine_thaw` and its
 operation of a plugin that parks is a tool, and the rules of tools and quota above do not apply to
 it. One kind of a plugin may park. On a node, Carrel uses the first plugin that parks. The
 [freeze plugin](https://github.com/zyx-tw/carrel/tree/main/plugins/freeze) is the one that ships
-with Carrel.
+with Carrel. Its releases before revision 7 declare no `park`; they still pass `Check` as before.
 
 ## Site-wide state
 
