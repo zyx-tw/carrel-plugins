@@ -7,7 +7,7 @@ that speaks the same revision.
 | | |
 | --- | --- |
 | Protocol | `carrel.plugin.v1`, defined in [`v1/plugin.proto`](v1/plugin.proto) |
-| Revision | 7 (revisions 1 to 6 are still accepted) |
+| Revision | 8 (revisions 1 to 7 are still accepted) |
 | Manifest | One entry of `registry.json`, defined in [`../registry/registry.schema.json`](../registry/registry.schema.json) |
 | Go SDK | [`../sdk`](../sdk) implements this revision |
 
@@ -35,6 +35,7 @@ that does not know the field drops it, so a plugin may set it and still declare 
 | 5 | Machines an object owns, the guest channel, requests | v0.87.0 |
 | 6 | Charges by a parameter, schedules on tenant kinds, `StartRequest.tenant`, requests of site-wide plugins, database machines and connections | v0.87.0 |
 | 7 | `park` on an object kind, in place of `gone` and the reserved name `freeze` | v0.88.0 |
+| 8 | Data disks of an owned machine, on the shared storage too; connections that only open a port | v0.95.0 |
 
 ## Lifecycle
 
@@ -218,10 +219,10 @@ and its number, such as `t12`: a plugin may start the names it keeps for a tenan
 
 | Kind | Args | What Carrel does | Result |
 | --- | --- | --- | --- |
-| `machine_create` | `name`, and any of `image`, `size`, `cpu`, `memory_mb`, `disk_gb`, `swap_mb`, `packages`, and (revision 6) `database` | Runs `machine_create` as the caller, in the caller's tenant, with the same admission and quota. The VM is the object's own | `machine`: `vmid`, `allocation_id`, `name`, `ip`, `node`, `state` |
+| `machine_create` | `name`, and any of `image`, `size`, `cpu`, `memory_mb`, `disk_gb`, `swap_mb`, `packages`, (revision 6) `database` and (revision 8) `data_disks` | Runs `machine_create` as the caller, in the caller's tenant, with the same admission and quota. The VM is the object's own | `machine`: `vmid`, `allocation_id`, `name`, `ip`, `node`, `state` |
 | `machine_delete` | `machine`, a VMID | Runs `machine_delete` on a machine this object owns | `{}` |
 | `guest` | `machine`, a VMID; `step`; `input`; `files`, each `path`, `content` and `mode` | Writes the files, then runs the step in a machine an object of this plugin owns in the same tenant | `exit_code`, `output` (its last 4 KiB) and `report`: the JSON the step left at `$CARREL_PLUGIN_REPORT` (`/var/lib/carrel/plugin/report.json`), at most 16 KiB |
-| `connection` (revision 6) | `client`: `{"machine": name}` or `{"app": name}` of the caller's tenant; `server`, the VMID of a database machine an object of this plugin owns; `port`; `role`; `revoke` | Lets the client connect to the server's port as the role, or with `revoke` takes that back. See below | `client`: `name`, `vmid`, `allocation_id`, `ip`; `server`: `name`, `ip`; `file` |
+| `connection` (revision 6) | `client`: `{"machine": name}` or `{"app": name}` of the caller's tenant; `server`, the VMID of a database machine an object of this plugin owns (revision 8: any machine it owns, when `role` is left out); `port`; `role`; `revoke` | Lets the client connect to the server's port as the role, or with `revoke` takes that back. See below | `client`: `name`, `vmid`, `allocation_id`, `ip`; `server`: `name`, `ip`; `file` |
 
 A step runs as root, without a shell, with `input` as JSON on its standard input. A file goes only
 under a declared path. The guest reporter takes a step by its name from the file Carrel wrote at
@@ -245,6 +246,17 @@ the plugin ever holding a secret. The role is 1 to 32 of `a-z`, `0-9` and `_`, a
 The plugin makes the role on the server itself, with a `guest` step. A connection belongs to the
 operation's object: it goes when the object's record goes or the client machine is deleted, and the
 port closes with the tenant's last connection to the server.
+
+A connection without `role` (revision 8) only opens the server's port, over TCP, to the caller's
+tenant. The server may be any machine an object of the plugin owns, and the client must be a machine.
+Carrel signs no certificate, writes no file and binds no app. The answer names the client's address,
+so the plugin can let that address in on the server with a `guest` step: a file server's exports, for
+example.
+
+A `data_disks` entry of `machine_create` (revision 8) is `size_gb`, an optional `serial` and an
+optional `storage`. `storage: "shared"` puts the disk on the Proxmox storage that the site file names
+as `content_storage.shared`; a site that names none refuses it. Only a machine an object owns may have
+such a disk.
 
 ### Who cleans up
 

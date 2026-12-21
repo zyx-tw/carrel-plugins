@@ -26,7 +26,7 @@ import (
 
 // Revision is the protocol revision this SDK speaks. A plugin built with it
 // sets DescribeResponse.contract to Revision.
-const Revision = 7
+const Revision = 8
 
 // Revisions are the revisions an agent accepts. Revision 2 adds ReportUsage
 // and monthly quota periods; revision 3 adds schedules and per-site
@@ -35,10 +35,12 @@ const Revision = 7
 // revision 6 adds charges by a parameter, schedules on tenant kinds, the
 // caller's tenant, requests of site-wide plugins, database machines and
 // connections; revision 7 adds park, which takes the place of the freeze
-// plugin's gone kind and its reserved name. Revision 1 stays accepted while
-// plugins in use declare it. The fields of revisions 3 to 7 need no contract
+// plugin's gone kind and its reserved name; revision 8 adds data disks of an
+// owned machine, on the shared storage too, and connections that only open a
+// port. Revision 1 stays accepted while plugins in use declare it. The fields
+// of revisions 3 to 8 need no contract
 // of their own: an agent that does not know them drops them.
-var Revisions = []uint32{1, 2, 3, 4, 5, 6, 7}
+var Revisions = []uint32{1, 2, 3, 4, 5, 6, 7, 8}
 
 // MaxScheduleHours bounds a schedule's interval_hours.
 const MaxScheduleHours = 720
