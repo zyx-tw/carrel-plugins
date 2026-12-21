@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.7.0...sdk/v0.8.0) (2026-12-21)
+
+
+### Features
+
+* **sdk:** data disks of owned machines and port-only connections (revision 8) ([#32](https://github.com/zyx-tw/carrel-plugins/issues/32)) ([a6f6646](https://github.com/zyx-tw/carrel-plugins/commit/a6f6646bd1783b26d2ee72882a3b2f9f53502930))
+
 ## [0.7.0](https://github.com/zyx-tw/carrel-plugins/compare/sdk/v0.6.0...sdk/v0.7.0) (2026-12-20)
 
 
