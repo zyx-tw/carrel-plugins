@@ -68,6 +68,17 @@
       "env_file": false,
       "pve": [],
       "settings": []
+    },
+    {
+      "name": "volume",
+      "description": "Members have shared volumes, file space their machines mount over NFS, on one file server per site.",
+      "version": "0.1.0",
+      "url": "https://github.com/zyx-tw/carrel-dist/releases/download/volume-v0.1.0/volume.tar.gz",
+      "sha256": "84fe7c103355bfdf347736d2d30b60638367d815bedb4cfb014902a1f4e1c63f",
+      "network": false,
+      "env_file": false,
+      "pve": [],
+      "settings": []
     }
   ]
 }
