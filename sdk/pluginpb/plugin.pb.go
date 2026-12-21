@@ -1455,6 +1455,10 @@ type Request struct {
 	//   machine_delete: args {machine: vmid}, a machine this object owns.
 	//     Revision 6 adds the argument database {name, data_disk_gb}, as
 	//     machine_create takes it: carrel makes a database machine.
+	//     Revision 8 adds the argument data_disks [{size_gb, serial,
+	//     storage}], as machine_create takes it, where storage "shared" puts
+	//     the disk on the storage the site names for shared volumes, and is
+	//     refused on a site that names none.
 	//   guest: args {machine: vmid, step, input, files: [{path, content,
 	//     mode}]}, a machine an object of this plugin owns in the same tenant,
 	//     or (revision 6, site_wide plugins) in any tenant.
@@ -1477,6 +1481,11 @@ type Request struct {
 	//     machine is deleted. On the server, carrel writes the rule that lets
 	//     the role in from the client with its certificate, as for any grant
 	//     of a database machine; the plugin makes the role itself.
+	//     Revision 8: without role, server may be any machine an object of
+	//     this plugin owns, and the connection only opens port (TCP) of the
+	//     server to the caller's tenant: no certificate, no file, no app
+	//     binding. It answers {client, server} as above, so the plugin can
+	//     let the client's address in on the server itself.
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// args: a JSON object, at most 64 KiB.
 	Args          string `protobuf:"bytes,3,opt,name=args,proto3" json:"args,omitempty"`
